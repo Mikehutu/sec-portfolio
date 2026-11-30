@@ -16,6 +16,13 @@ network when the provider is unavailable, and say so in the report.
 - tests/fixtures/logs/day_1000.jsonl
 - tests/fixtures/logs/benign.jsonl
 
+## Research basis
+
+See docs/research/s01-log-triage.md. The beacon detector follows the RITA reference: a
+coefficient-of-variation statistic over inter-arrival times, gated on a minimum observation
+count, with a composite score so a reviewer can see why a flow was flagged. The model is used
+only on residual candidates, never on the beacon decision.
+
 ## Contract
 
 - `Event` dataclass: `ts` (epoch seconds float), `host`, `process`, `dst_ip`, `dst_port`,
@@ -23,7 +30,9 @@ network when the provider is unavailable, and say so in the report.
 - `parse_jsonl(path) -> list[Event]` raises `LogParseError(field=...)` on a bad record.
 - `detect_beacons(events, min_hits=6, max_cv=0.25) -> list[BeaconFinding]` groups by
   `(host, dst_ip, dst_port)`, computes inter-arrival intervals, and flags a group whose
-  coefficient of variation is at or below `max_cv` with at least `min_hits` events.
+  coefficient of variation is at or below `max_cv` with at least `min_hits` events. Each
+  finding carries `score` in `[0, 1]` computed as `0.5*(1-CV_dt) + 0.3*(1-CV_bytes) +
+  0.2*duration_bonus`, where `duration_bonus` ramps from 0 to 1 over 30 minutes.
 - `triage(events, provider=None, noise_budget=5) -> TriageReport` runs beacons first, then
   scores residual rare-process candidates through the provider in one bounded batch.
 - `TriageReport` fields: `alerts`, `provider_mode` (`fake`, `live`, `unavailable`),
