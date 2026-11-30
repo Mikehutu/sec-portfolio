@@ -10,6 +10,7 @@ network when the provider is unavailable, and say so in the report.
 ## Target files
 
 - src/sec_portfolio/logtriage/__init__.py
+- src/sec_portfolio/logtriage/__main__.py
 - src/sec_portfolio/logtriage/core.py
 - src/sec_portfolio/logtriage/cli.py
 - tests/test_log_triage.py
@@ -37,7 +38,9 @@ only on residual candidates, never on the beacon decision.
 - `TriageReport` fields: `alerts`, `provider_mode` (`fake`, `live`, `unavailable`),
   `degraded` (bool), `suppressed` (int), `errors` (list[str]).
 - CLI: `python -m sec_portfolio.logtriage --input PATH --out PATH` writes the report as
-  JSON and exits 0 on a clean run, 1 when `errors` is non-empty.
+  JSON and exits 0 on a clean run, 1 when `errors` is non-empty. Provider unavailability is
+  not an error: it is the declared degraded mode. `errors` carries only unparseable model
+  output, which is what makes exit 1.
 
 ## Success Criteria
 

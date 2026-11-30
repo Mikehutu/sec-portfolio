@@ -1,3 +1,5 @@
 .factory/
 .sdd/
 .venv
+__pycache__/
+*.pyc
