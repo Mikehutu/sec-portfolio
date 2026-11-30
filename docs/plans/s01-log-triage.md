@@ -10,6 +10,7 @@ network when the provider is unavailable, and say so in the report.
 ## Target files
 
 - src/sec_portfolio/logtriage/__init__.py
+- src/sec_portfolio/logtriage/README.md
 - src/sec_portfolio/logtriage/__main__.py
 - src/sec_portfolio/logtriage/core.py
 - src/sec_portfolio/logtriage/cli.py

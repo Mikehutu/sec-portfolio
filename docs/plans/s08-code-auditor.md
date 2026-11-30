@@ -9,6 +9,8 @@ a CycloneDX-shaped AI-SBOM recording the trust decision per component.
 ## Target files
 
 - src/sec_portfolio/codeaudit/__init__.py
+- src/sec_portfolio/codeaudit/README.md
+- src/sec_portfolio/codeaudit/__main__.py
 - src/sec_portfolio/codeaudit/astscan.py
 - src/sec_portfolio/codeaudit/sbom.py
 - tests/test_code_auditor.py

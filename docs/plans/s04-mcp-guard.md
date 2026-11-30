@@ -9,6 +9,8 @@ privilege-escalation rules, writing one audit record per call.
 ## Target files
 
 - src/sec_portfolio/mcpguard/__init__.py
+- src/sec_portfolio/mcpguard/README.md
+- src/sec_portfolio/mcpguard/__main__.py
 - src/sec_portfolio/mcpguard/policy.py
 - src/sec_portfolio/mcpguard/proxy.py
 - tests/test_mcp_guard.py

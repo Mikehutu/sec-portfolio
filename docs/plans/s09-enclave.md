@@ -9,6 +9,8 @@ The README states in the first paragraph that this host has no TEE and makes no 
 ## Target files
 
 - src/sec_portfolio/enclave/__init__.py
+- src/sec_portfolio/enclave/README.md
+- src/sec_portfolio/enclave/__main__.py
 - src/sec_portfolio/enclave/seal.py
 - src/sec_portfolio/enclave/attest.py
 - tests/test_enclave.py

@@ -9,6 +9,8 @@ bundled pure-Python target with one seeded boundary bug.
 ## Target files
 
 - src/sec_portfolio/fuzz/__init__.py
+- src/sec_portfolio/fuzz/README.md
+- src/sec_portfolio/fuzz/__main__.py
 - src/sec_portfolio/fuzz/target.py
 - src/sec_portfolio/fuzz/engine.py
 - tests/test_mutation_fuzzer.py

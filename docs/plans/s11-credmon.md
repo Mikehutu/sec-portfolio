@@ -9,6 +9,8 @@ notification-only report with no reset or rotation code path.
 ## Target files
 
 - src/sec_portfolio/credmon/__init__.py
+- src/sec_portfolio/credmon/README.md
+- src/sec_portfolio/credmon/__main__.py
 - src/sec_portfolio/credmon/matcher.py
 - src/sec_portfolio/credmon/report.py
 - tests/test_credmon.py

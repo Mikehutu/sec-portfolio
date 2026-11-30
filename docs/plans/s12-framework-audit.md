@@ -9,6 +9,8 @@ that refuses to publish before a fix ships.
 ## Target files
 
 - src/sec_portfolio/frameworkaudit/__init__.py
+- src/sec_portfolio/frameworkaudit/README.md
+- src/sec_portfolio/frameworkaudit/__main__.py
 - src/sec_portfolio/frameworkaudit/advisories.py
 - src/sec_portfolio/frameworkaudit/report.py
 - tests/test_framework_audit.py

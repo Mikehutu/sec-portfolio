@@ -9,6 +9,8 @@ authorisation, idempotency and audit.
 ## Target files
 
 - src/sec_portfolio/ir/__init__.py
+- src/sec_portfolio/ir/README.md
+- src/sec_portfolio/ir/__main__.py
 - src/sec_portfolio/ir/rules.py
 - src/sec_portfolio/ir/timeline.py
 - tests/test_ir_agent.py

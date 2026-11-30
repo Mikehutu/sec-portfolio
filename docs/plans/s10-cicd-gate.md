@@ -9,6 +9,8 @@ returns a merge-blocking exit code against a configured threshold.
 ## Target files
 
 - src/sec_portfolio/cicdgate/__init__.py
+- src/sec_portfolio/cicdgate/README.md
+- src/sec_portfolio/cicdgate/__main__.py
 - src/sec_portfolio/cicdgate/payloads.py
 - src/sec_portfolio/cicdgate/gate.py
 - tests/test_cicd_gate.py

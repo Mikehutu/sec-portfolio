@@ -9,6 +9,8 @@ reports clean and robust accuracy honestly.
 ## Target files
 
 - src/sec_portfolio/vision/__init__.py
+- src/sec_portfolio/vision/README.md
+- src/sec_portfolio/vision/__main__.py
 - src/sec_portfolio/vision/model.py
 - src/sec_portfolio/vision/fgsm.py
 - tests/test_vision_evasion.py

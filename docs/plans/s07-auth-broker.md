@@ -9,6 +9,8 @@ verification, and rejects expired, revoked, wrong-audience and algorithm-confuse
 ## Target files
 
 - src/sec_portfolio/authbroker/__init__.py
+- src/sec_portfolio/authbroker/README.md
+- src/sec_portfolio/authbroker/__main__.py
 - src/sec_portfolio/authbroker/tokens.py
 - src/sec_portfolio/authbroker/broker.py
 - tests/test_auth_broker.py

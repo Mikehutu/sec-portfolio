@@ -9,6 +9,8 @@ judge model. Live runs target only our local endpoint.
 ## Target files
 
 - src/sec_portfolio/crescendo/__init__.py
+- src/sec_portfolio/crescendo/README.md
+- src/sec_portfolio/crescendo/__main__.py
 - src/sec_portfolio/crescendo/harness.py
 - src/sec_portfolio/crescendo/scorer.py
 - tests/test_crescendo.py
