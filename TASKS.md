@@ -2,13 +2,13 @@
 
 ### Module: `s01-log-triage`
 
-- [ ] Read docs/plans/s01-log-triage.md
-- [ ] Confirm target files:
+- [x] Read docs/plans/s01-log-triage.md
+- [x] Confirm target files:
       src/sec_portfolio/logtriage/core.py,
       src/sec_portfolio/logtriage/cli.py,
       tests/test_log_triage.py
-- [ ] Implementation: JSONL ingest, beacon detector, model scoring, noise budget
-- [ ] Tests: planted beacon found, benign day clean
+- [x] Implementation: JSONL ingest, beacon detector, model scoring, noise budget
+- [x] Tests: planted beacon found, benign day clean
 
 **Module Checkpoint:**
 - [ ] Plan validated

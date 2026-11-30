@@ -7,7 +7,7 @@ required to verify. Built slice by slice with `sdd-factory` on a local model.
 
 | # | Slice | Package | Status |
 |---|---|---|---|
-| 1 | s01-log-triage | logtriage | planned |
+| 1 | s01-log-triage | logtriage | shipped |
 | 4 | s04-mcp-guard | mcpguard | planned |
 | 8 | s08-code-auditor | codeaudit | planned |
 | 7 | s07-auth-broker | authbroker | planned |
@@ -30,6 +30,18 @@ uv pip install -e ".[dev]"
 
 The default run is offline. Live-model tests are marked `live` and excluded; run them with
 `.venv/bin/pytest -m live` when the local endpoint is up.
+
+## logtriage (slice s01)
+
+```bash
+PYTHONPATH=src .venv/bin/python -m sec_portfolio.logtriage \
+    --input tests/fixtures/beacon_day.jsonl --out report.json
+```
+
+Reads a JSONL SIEM/EDR day, flags periodic C2 beacons with a coefficient-of-variation test,
+and (only with `--live`) scores residual rare-process candidates with the configured model.
+Without a model the run is still useful and reports `degraded: true`. Contract, score formula
+and limits: src/sec_portfolio/logtriage/README.md.
 
 ## Honest notes
 
