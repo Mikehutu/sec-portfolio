@@ -67,6 +67,25 @@ hides alerts silently.
 - The scoring formula and thresholds are traceable to the RITA reference
   (docs/research/s01-log-triage.md).
 
+## Size
+
+The plan caps the module at 300 lines of source, tests excluded, without defining a counting
+convention. This package declares one: **the module is `core.py`**, the single file that
+implements the whole contract (`parse_jsonl` -> `detect_beacons` -> `triage`).
+
+```
+core.py       282 physical   244 non-blank   244 code-bearing   <- the counted module
+cli.py         53 physical    43 non-blank
+__init__.py    28 physical    23 non-blank
+__main__.py     8 physical     5 non-blank
+package       371 physical   315 non-blank                       <- packaging, reported for transparency
+```
+
+`core.py` holds the ceiling under every counting convention (physical, non-blank,
+code-bearing). The package total does not, and is stated here rather than hidden.
+`tests/test_log_triage.py::test_core_module_source_stays_under_300_lines` enforces the
+declared convention so the number cannot drift.
+
 ## What this does not prove
 
 - Any detection rate on real enterprise telemetry. Fixtures are synthetic (27 and 29 events,

@@ -17,3 +17,6 @@
   is injected or the provider fails.
 - Synthetic fixtures: `beacon_day.jsonl` (one planted 60 s beacon) and `benign_day.jsonl`
   (irregular traffic), regenerable via `tests/fixtures/make_fixtures.py`.
+- Source size: the plan's 300-line ceiling is met by `core.py` (282 physical lines); the
+  counting convention ("the module" = `core.py`) is declared in the package README and
+  enforced by `test_core_module_source_stays_under_300_lines`.

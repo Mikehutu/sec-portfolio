@@ -12,7 +12,7 @@
 
 **Module Checkpoint:**
 - [ ] Plan validated
-- [ ] `pytest -q tests/test_log_triage.py` exits 0
+- [x] `pytest -q tests/test_log_triage.py` exits 0
 - [ ] Merged to main
 
 ### Module: `s04-mcp-guard`

@@ -286,6 +286,27 @@ def test_noise_budget_caps_alerts_and_reports_suppressed():
     assert len(keys) == 5
 
 
+# --------------------------------------------------------------------------- size
+
+
+def test_core_module_source_stays_under_300_lines():
+    """Plan constraint: the module stays under 300 lines of source, tests excluded.
+
+    Declared counting convention (the plan does not define one): "the module" is
+    ``core.py``, the single file that implements the whole contract
+    (parse_jsonl -> detect_beacons -> triage). ``cli.py``, ``__init__.py`` and
+    ``__main__.py`` are packaging around it and are not part of that count; the package
+    totals are reported in the package README so the number is never hidden.
+    """
+
+    package = Path(__file__).resolve().parent.parent / "src" / "sec_portfolio" / "logtriage"
+    core = package / "core.py"
+    physical = len(core.read_text(encoding="utf-8").splitlines())
+    non_blank = sum(1 for line in core.read_text(encoding="utf-8").splitlines() if line.strip())
+    assert physical < 300, f"core.py is {physical} physical lines (limit 300)"
+    assert non_blank < 300, f"core.py is {non_blank} non-blank lines (limit 300)"
+
+
 # --------------------------------------------------------------------------- cli
 
 

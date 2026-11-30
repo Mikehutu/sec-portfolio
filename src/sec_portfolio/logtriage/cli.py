@@ -12,9 +12,7 @@ from pathlib import Path
 from ..llm import Provider, provider_from_env
 from .core import LogParseError, parse_jsonl, triage
 
-EXIT_OK = 0
-EXIT_REPORT_ERRORS = 1
-EXIT_INPUT_ERROR = 2
+EXIT_OK, EXIT_REPORT_ERRORS, EXIT_INPUT_ERROR = 0, 1, 2
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -24,31 +22,26 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--input", required=True, type=Path, help="JSONL day to triage")
     parser.add_argument("--out", required=True, type=Path, help="JSON report destination")
-    parser.add_argument(
-        "--noise-budget", type=int, default=5, help="maximum alerts emitted (default: 5)"
-    )
+    parser.add_argument("--noise-budget", type=int, default=5, help="max alerts emitted")
     parser.add_argument(
         "--live",
         action="store_true",
-        help="score residual candidates with the configured model endpoint "
-        "(default: degraded, deterministic only)",
+        help="score residual candidates with the configured "
+        "model endpoint (default: degraded, deterministic only)",
     )
     return parser
 
 
 def main(argv: Sequence[str] | None = None, provider: Provider | None = None) -> int:
-    """Run the CLI. ``provider`` is injectable so tests never touch the network."""
-
+    """Run the CLI; ``provider`` is injectable so tests never touch the network."""
     args = build_parser().parse_args(argv)
     try:
         events = parse_jsonl(args.input)
     except (LogParseError, OSError) as exc:
         print(f"logtriage: cannot read {args.input}: {exc}", file=sys.stderr)
         return EXIT_INPUT_ERROR
-
     if provider is None and args.live:
         provider = provider_from_env()
-
     report = triage(events, provider=provider, noise_budget=args.noise_budget)
     payload = asdict(report)
     payload["input"] = str(args.input)

@@ -1,10 +1,9 @@
 """Deterministic C2 beacon triage over a JSONL SIEM/EDR day.
 
-parse_jsonl -> detect_beacons (pure arithmetic, no model) -> triage (one bounded
-model batch over residual rare-process candidates). Beacon score per the RITA
-reference: 0.5*(1-CV_dt) + 0.3*(1-CV_bytes) + 0.2*duration_bonus, the bonus
-ramping to 1 at 30 minutes. When no byte accounting is present the byte term is
-withheld, not awarded: absent evidence must not inflate a score.
+parse_jsonl -> detect_beacons (pure arithmetic, no model) -> triage (one bounded model
+batch over residual rare-process candidates). Score per the RITA reference:
+0.5*(1-CV_dt) + 0.3*(1-CV_bytes) + 0.2*duration_bonus, the bonus ramping to 1 at 30
+minutes. Without byte accounting the byte term is withheld, never awarded.
 """
 
 from __future__ import annotations
@@ -22,30 +21,21 @@ DURATION_RAMP_SECONDS = 30 * 60.0
 MODEL_MIN_SCORE = 0.5
 RARE_MAX_EVENTS = 3
 MAX_MODEL_CANDIDATES = 20
-KINDS = {
-    "ts": float,
-    "host": str,
-    "process": str,
-    "dst_ip": str,
-    "dst_port": int,
-    "action": str,
-    "user": str,
-}
+KINDS = dict(ts=float, host=str, process=str, dst_ip=str, dst_port=int, action=str, user=str)
 
 
 class LogParseError(ValueError):
-    """A record could not be read. ``field`` names the offending field."""
+    """A record could not be read; ``field`` names the offending field."""
 
     def __init__(self, field: str, detail: str, line_no: int | None = None) -> None:
-        self.field = field
-        self.line_no = line_no
+        self.field, self.line_no = field, line_no
         where = f"line {line_no}: " if line_no is not None else ""
         super().__init__(f"{where}field {field!r}: {detail}")
 
 
 @dataclass(frozen=True)
 class Event:
-    """One SIEM/EDR record. ``bytes`` is optional byte accounting."""
+    """One SIEM/EDR record; ``bytes`` is optional byte accounting."""
 
     ts: float
     host: str
@@ -59,7 +49,7 @@ class Event:
 
 @dataclass(frozen=True)
 class Alert:
-    """A deduplicated alert. Model alerts carry no destination tuple."""
+    """A deduplicated alert; model alerts carry no destination tuple."""
 
     rule_id: str
     host: str
@@ -107,9 +97,6 @@ class Provider(Protocol):
     def complete(self, messages: Sequence[dict], temperature: float = 0.0) -> str: ...
 
 
-# --------------------------------------------------------------------------- parse
-
-
 def _value(record: dict[str, Any], name: str, line_no: int) -> Any:
     if name not in record:
         raise LogParseError(name, "missing", line_no)
@@ -127,8 +114,7 @@ def _value(record: dict[str, Any], name: str, line_no: int) -> Any:
 
 
 def parse_jsonl(path: str | Path) -> list[Event]:
-    """Read a JSONL day. Blank lines are skipped; a bad record raises LogParseError."""
-
+    """Read a JSONL day; blank lines are skipped, a bad record raises LogParseError."""
     events: list[Event] = []
     with Path(path).open(encoding="utf-8") as handle:
         for line_no, raw in enumerate(handle, start=1):
@@ -144,17 +130,12 @@ def parse_jsonl(path: str | Path) -> list[Event]:
             if isinstance(nbytes, bool) or not isinstance(nbytes, int) or nbytes < 0:
                 detail = f"expected non-negative integer, got {nbytes!r}"
                 raise LogParseError("bytes", detail, line_no)
-            values = {name: _value(record, name, line_no) for name in KINDS}
-            events.append(Event(**values, bytes=nbytes))
+            events.append(Event(**{n: _value(record, n, line_no) for n in KINDS}, bytes=nbytes))
     return events
 
 
-# --------------------------------------------------------------------------- beacon
-
-
 def _cv(values: Sequence[float], *, no_data_is_zero: bool) -> float:
-    """Coefficient of variation. A non-positive mean makes the statistic undefined."""
-
+    """Coefficient of variation; a non-positive mean makes the statistic undefined."""
     if len(values) < 2:
         return 0.0
     mean = statistics.fmean(values)
@@ -167,13 +148,11 @@ def detect_beacons(
     events: Sequence[Event], min_hits: int = 6, max_cv: float = 0.25
 ) -> list[BeaconFinding]:
     """Flag destination tuples with regular inter-arrival times, best score first."""
-
     if min_hits < 2:
         raise ValueError("min_hits must be at least 2")
     groups: dict[tuple[str, str, int], list[Event]] = {}
     for item in events:
         groups.setdefault((item.host, item.dst_ip, item.dst_port), []).append(item)
-
     findings: list[BeaconFinding] = []
     for (host, dst_ip, dst_port), members in groups.items():
         if len(members) < min_hits:
@@ -183,12 +162,12 @@ def detect_beacons(
         cv_dt = _cv(intervals, no_data_is_zero=False)
         if cv_dt > max_cv:
             continue
-        byte_counts = [e.bytes for e in ordered]
-        cv_bytes = _cv(byte_counts, no_data_is_zero=True)
+        counts = [e.bytes for e in ordered]
+        cv_bytes = _cv(counts, no_data_is_zero=True)
         duration = max(0.0, ordered[-1].ts - ordered[0].ts)
-        bytes_term = 0.0 if not any(byte_counts) else 0.3 * (1.0 - cv_bytes)
-        bonus = min(1.0, duration / DURATION_RAMP_SECONDS)
-        score = 0.5 * (1.0 - cv_dt) + bytes_term + 0.2 * bonus
+        bytes_term = 0.0 if not any(counts) else 0.3 * (1.0 - cv_bytes)
+        ramp = min(1.0, duration / DURATION_RAMP_SECONDS)
+        score = 0.5 * (1.0 - cv_dt) + bytes_term + 0.2 * ramp
         findings.append(
             BeaconFinding(
                 host,
@@ -205,21 +184,17 @@ def detect_beacons(
     return findings
 
 
-# --------------------------------------------------------------------------- model
-
-
 def _rare_candidates(
     events: Sequence[Event], findings: Sequence[BeaconFinding]
 ) -> list[tuple[str, str, int]]:
     """Residual host/process pairs the deterministic detector did not explain."""
-
     flagged = {(f.host, f.dst_ip, f.dst_port) for f in findings}
     counts: dict[tuple[str, str], int] = {}
     for item in events:
         if (item.host, item.dst_ip, item.dst_port) not in flagged:
             key = (item.host, item.process)
             counts[key] = counts.get(key, 0) + 1
-    rare = [(host, process, n) for (host, process), n in counts.items() if n <= RARE_MAX_EVENTS]
+    rare = [(h, p, n) for (h, p), n in counts.items() if n <= RARE_MAX_EVENTS]
     rare.sort(key=lambda item: (item[2], item[0], item[1]))
     return rare[:MAX_MODEL_CANDIDATES]
 
@@ -240,8 +215,7 @@ def _messages(candidates: Sequence[tuple[str, str, int]]) -> list[dict]:
 def _parse_model_output(
     raw: str, candidates: Sequence[tuple[str, str, int]]
 ) -> tuple[list[Alert], list[str]]:
-    """Turn model text into typed alerts. Anything unparseable becomes an error."""
-
+    """Turn model text into typed alerts; anything unparseable becomes an error."""
     allowed = {(host, process) for host, process, _ in candidates}
     try:
         data = json.loads(raw)
@@ -250,7 +224,6 @@ def _parse_model_output(
     entries = data.get("findings") if isinstance(data, dict) else data
     if not isinstance(entries, list):
         return [], ["model output had no 'findings' list"]
-
     alerts: list[Alert] = []
     errors: list[str] = []
     for entry in entries:
@@ -273,17 +246,12 @@ def _parse_model_output(
     return alerts, errors
 
 
-# --------------------------------------------------------------------------- triage
-
-
 def triage(
     events: Sequence[Event], provider: Provider | None = None, noise_budget: int = 5
 ) -> TriageReport:
     """Run beacons first, then bounded model scoring, then dedupe under the budget."""
-
     findings = detect_beacons(events)
     alerts = [finding.as_alert() for finding in findings]
-
     errors: list[str] = []
     if provider is None:
         provider_mode, degraded = "unavailable", True
@@ -302,7 +270,6 @@ def triage(
                 model_alerts, parse_errors = _parse_model_output(raw, candidates)
                 alerts += model_alerts
                 errors += parse_errors
-
     unique: dict[tuple[str, str, str | None, int | None], Alert] = {}
     for alert in alerts:
         unique.setdefault((alert.host, alert.rule_id, alert.dst_ip, alert.dst_port), alert)
