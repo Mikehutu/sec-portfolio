@@ -1,0 +1,56 @@
+{
+  "spec_version": 1,
+  "project": "sec-portfolio",
+  "product_type": "security-toolkit",
+  "brief": "docs/brief/BRIEF.md",
+  "docs": {
+    "product": "docs/spec/PRODUCT.md",
+    "architecture": "docs/spec/ARCHITECTURE.md",
+    "security": "docs/spec/SECURITY.md",
+    "test": "docs/spec/TEST.md",
+    "delivery": "docs/spec/DELIVERY.md"
+  },
+  "traceability": {
+    "requirements": [
+      "REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006",
+      "REQ-007", "REQ-008", "REQ-009", "REQ-010", "REQ-011", "REQ-012"
+    ],
+    "acceptance_criteria": [
+      {"id": "AC-001", "req": "REQ-001", "test": "TEST-001", "slice": "SLICE-001"},
+      {"id": "AC-002", "req": "REQ-002", "test": "TEST-002", "slice": "SLICE-002"},
+      {"id": "AC-003", "req": "REQ-003", "test": "TEST-003", "slice": "SLICE-003"},
+      {"id": "AC-004", "req": "REQ-004", "test": "TEST-004", "slice": "SLICE-004"},
+      {"id": "AC-005", "req": "REQ-005", "test": "TEST-005", "slice": "SLICE-005"},
+      {"id": "AC-006", "req": "REQ-006", "test": "TEST-006", "slice": "SLICE-006"},
+      {"id": "AC-007", "req": "REQ-007", "test": "TEST-007", "slice": "SLICE-007"},
+      {"id": "AC-008", "req": "REQ-008", "test": "TEST-008", "slice": "SLICE-008"},
+      {"id": "AC-009", "req": "REQ-009", "test": "TEST-009", "slice": "SLICE-009"},
+      {"id": "AC-010", "req": "REQ-010", "test": "TEST-010", "slice": "SLICE-010"},
+      {"id": "AC-011", "req": "REQ-011", "test": "TEST-011", "slice": "SLICE-011"},
+      {"id": "AC-012", "req": "REQ-012", "test": "TEST-012", "slice": "SLICE-012"}
+    ],
+    "tests": [
+      "TEST-001", "TEST-002", "TEST-003", "TEST-004", "TEST-005", "TEST-006",
+      "TEST-007", "TEST-008", "TEST-009", "TEST-010", "TEST-011", "TEST-012"
+    ],
+    "slices": [
+      "SLICE-001", "SLICE-002", "SLICE-003", "SLICE-004", "SLICE-005", "SLICE-006",
+      "SLICE-007", "SLICE-008", "SLICE-009", "SLICE-010", "SLICE-011", "SLICE-012"
+    ],
+    "target_files": {
+      "SLICE-001": ["src/sec_portfolio/logtriage/core.py", "src/sec_portfolio/logtriage/cli.py", "tests/test_log_triage.py"],
+      "SLICE-002": ["src/sec_portfolio/fuzz/engine.py", "src/sec_portfolio/fuzz/target.py", "tests/test_mutation_fuzzer.py"],
+      "SLICE-003": ["src/sec_portfolio/crescendo/harness.py", "src/sec_portfolio/crescendo/scorer.py", "tests/test_crescendo.py"],
+      "SLICE-004": ["src/sec_portfolio/mcpguard/proxy.py", "src/sec_portfolio/mcpguard/policy.py", "tests/test_mcp_guard.py"],
+      "SLICE-005": ["src/sec_portfolio/ir/rules.py", "src/sec_portfolio/ir/timeline.py", "tests/test_ir_agent.py"],
+      "SLICE-006": ["src/sec_portfolio/vision/fgsm.py", "src/sec_portfolio/vision/model.py", "tests/test_vision_evasion.py"],
+      "SLICE-007": ["src/sec_portfolio/authbroker/tokens.py", "src/sec_portfolio/authbroker/broker.py", "tests/test_auth_broker.py"],
+      "SLICE-008": ["src/sec_portfolio/codeaudit/astscan.py", "src/sec_portfolio/codeaudit/sbom.py", "tests/test_code_auditor.py"],
+      "SLICE-009": ["src/sec_portfolio/enclave/seal.py", "src/sec_portfolio/enclave/attest.py", "tests/test_enclave.py"],
+      "SLICE-010": ["src/sec_portfolio/cicdgate/gate.py", "src/sec_portfolio/cicdgate/payloads.py", "tests/test_cicd_gate.py"],
+      "SLICE-011": ["src/sec_portfolio/credmon/matcher.py", "src/sec_portfolio/credmon/report.py", "tests/test_credmon.py"],
+      "SLICE-012": ["src/sec_portfolio/frameworkaudit/advisories.py", "src/sec_portfolio/frameworkaudit/report.py", "tests/test_framework_audit.py"]
+    }
+  },
+  "approvals": {}
+}
