@@ -61,7 +61,10 @@ hides alerts silently.
 ## What this proves
 
 - On the committed fixture, the detector finds exactly one planted 60-second beacon
-  (`CV_dt = 0.041`) and produces zero alerts on the benign day.
+  (`CV_dt = 0.023`, 14 hits, score 0.874) and produces zero alerts on the benign day.
+- The fixture's declared jitter bound holds: every fire time is within 2 s of the 60 s grid
+  and every inter-arrival is within 60 +/- 2 s, enforced by
+  `test_fixture_beacon_jitter_stays_within_two_seconds`.
 - A failing or absent provider produces `provider_mode: unavailable`, `degraded: true`, and
   still exits 0.
 - The scoring formula and thresholds are traceable to the RITA reference
@@ -74,15 +77,15 @@ convention. This package declares one: **the module is `core.py`**, the single f
 implements the whole contract (`parse_jsonl` -> `detect_beacons` -> `triage`).
 
 ```
-core.py       282 physical   244 non-blank   244 code-bearing   <- the counted module
-cli.py         53 physical    43 non-blank
-__init__.py    28 physical    23 non-blank
+core.py       288 physical   250 non-blank   <- the counted module
+cli.py         55 physical    45 non-blank
+__init__.py    35 physical    30 non-blank
 __main__.py     8 physical     5 non-blank
-package       371 physical   315 non-blank                       <- packaging, reported for transparency
+package       386 physical   330 non-blank   <- packaging, reported for transparency
 ```
 
-`core.py` holds the ceiling under every counting convention (physical, non-blank,
-code-bearing). The package total does not, and is stated here rather than hidden.
+`core.py` holds the ceiling under every counting convention (physical and non-blank). The
+package total does not, and is stated here rather than hidden.
 `tests/test_log_triage.py::test_core_module_source_stays_under_300_lines` enforces the
 declared convention so the number cannot drift.
 

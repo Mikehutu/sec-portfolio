@@ -166,6 +166,24 @@ def test_beacon_min_hits_gate_ignores_short_groups():
     assert len(detect_beacons(events, min_hits=5)) == 1
 
 
+def test_fixture_beacon_jitter_stays_within_two_seconds():
+    """Plan constraint: the planted beacon fires every 60 s with at most 2 s jitter.
+
+    Checked under both readings -- fire times within 2 s of the 60 s grid, and
+    consecutive inter-arrival times within 60 +/- 2 s -- so the fixture cannot
+    drift out of the declared bound unnoticed.
+    """
+    beacon = sorted(
+        (e for e in parse_jsonl(BEACON_DAY) if e.dst_ip == "203.0.113.77"),
+        key=lambda e: e.ts,
+    )
+    assert len(beacon) >= 6
+    intervals = [b.ts - a.ts for a, b in zip(beacon, beacon[1:], strict=False)]
+    assert max(abs(gap - 60.0) for gap in intervals) <= 2.0
+    grid = beacon[0].ts
+    assert max(abs(e.ts - (grid + 60.0 * k)) for k, e in enumerate(beacon)) <= 2.0
+
+
 # --------------------------------------------------------------------------- benign
 
 

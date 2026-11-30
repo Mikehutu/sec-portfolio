@@ -8,7 +8,10 @@ Writes two synthetic JSONL days (committed, no randomness, documentation-range
 addresses only):
 
 * ``beacon_day.jsonl`` - one 60 s C2 beacon with at most 2 s jitter, plus
-  irregular background traffic on other hosts.
+  irregular background traffic on other hosts. Every fire time is within 2 s
+  of the 60 s grid, and the offsets change slowly enough that consecutive
+  inter-arrival times also stay inside 60 +/- 2 s, so the plan's jitter bound
+  holds under either reading.
 * ``benign_day.jsonl`` - irregular browsing/DNS traffic with no fixed period;
   every process appears often enough that no rare-process candidate survives.
 """
@@ -19,7 +22,7 @@ import json
 from pathlib import Path
 
 BASE = 1796083200.0  # 2026-12-01T00:00:00Z
-JITTER = [0, 2, -1, 1, -2, 2, 0, -1, 1, 2, -2, 0, 1, -1]
+JITTER = [0, 1, 2, 0, -1, -2, -1, 1, 2, 0, -1, -2, 0, 1]
 HERE = Path(__file__).resolve().parent
 
 
