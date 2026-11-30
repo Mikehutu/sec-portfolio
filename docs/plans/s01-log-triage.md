@@ -13,8 +13,7 @@ network when the provider is unavailable, and say so in the report.
 - src/sec_portfolio/logtriage/core.py
 - src/sec_portfolio/logtriage/cli.py
 - tests/test_log_triage.py
-- tests/fixtures/logs/day_1000.jsonl
-- tests/fixtures/logs/benign.jsonl
+- tests/fixtures/
 
 ## Research basis
 
