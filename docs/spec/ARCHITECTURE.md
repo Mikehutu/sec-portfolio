@@ -26,7 +26,7 @@ builder, validator and security toolsets.
 
 - Python API: each package exposes one entry function, for example
   `logtriage.core.triage(events, provider=None) -> TriageReport`.
-- CLI: `python -m sec_portfolio.<name> --input <fixture> --out <path>` writes JSON.
+- CLI: `python -m sec_portfolio.{package} --input FIXTURE --out PATH` writes JSON.
 - Model provider protocol:
   `complete(messages: list[dict], temperature: float) -> str`.
 - Factory verify hook: `.venv/bin/pytest -q --tb=short` from the repo root.
