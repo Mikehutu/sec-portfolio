@@ -632,6 +632,8 @@ def test_cli_verify_reports_scope_denied(tmp_path, capsys) -> None:
     clients.write_text(json.dumps({"reader": ["logs:read"]}), encoding="utf-8")
     key = tmp_path / "key.hex"
     key.write_text(KEY.hex(), encoding="utf-8")
+    revocations = tmp_path / "revoked.json"
+    revocations.write_text("[]", encoding="utf-8")
 
     base = [
         "--clients",
@@ -642,6 +644,8 @@ def test_cli_verify_reports_scope_denied(tmp_path, capsys) -> None:
         "aud-sec-portfolio",
         "--issuer",
         "iss-sec-portfolio",
+        "--revocations",
+        str(revocations),
     ]
     assert cli_main([*base, "issue", "--client-id", "reader", "--scope", "logs:read"]) == 0
     token = capsys.readouterr().out.strip()
@@ -704,6 +708,54 @@ def test_cli_verify_missing_revocations_file_is_a_config_error(tmp_path, capsys)
     # revoked jti verified again with exit code 0 — a fail-open on a security
     # control after a typo or a deleted file. Verification now refuses to run.
     assert cli_main([*base, "verify", "--token", token]) == 2
+    assert "config error" in capsys.readouterr().err
+
+
+def test_cli_verify_without_revocations_flag_is_a_config_error(tmp_path, capsys) -> None:
+    clients = tmp_path / "clients.json"
+    clients.write_text(json.dumps({"reader": ["logs:read"]}), encoding="utf-8")
+    key = tmp_path / "key.hex"
+    key.write_text(KEY.hex(), encoding="utf-8")
+
+    base = [
+        "--clients",
+        str(clients),
+        "--key-file",
+        str(key),
+        "--audience",
+        "aud-sec-portfolio",
+        "--issuer",
+        "iss-sec-portfolio",
+    ]
+    assert cli_main([*base, "issue", "--client-id", "reader", "--scope", "logs:read"]) == 0
+    token = capsys.readouterr().out.strip()
+
+    # Omitting the flag used to mean "empty revocation set", silently re-enabling
+    # every revoked jti. verify now refuses to run without the shared file.
+    assert cli_main([*base, "verify", "--token", token]) == 2
+    assert "config error" in capsys.readouterr().err
+
+
+def test_cli_revoke_without_revocations_flag_is_a_config_error(tmp_path, capsys) -> None:
+    clients = tmp_path / "clients.json"
+    clients.write_text(json.dumps({"reader": ["logs:read"]}), encoding="utf-8")
+    key = tmp_path / "key.hex"
+    key.write_text(KEY.hex(), encoding="utf-8")
+
+    base = [
+        "--clients",
+        str(clients),
+        "--key-file",
+        str(key),
+        "--audience",
+        "aud-sec-portfolio",
+        "--issuer",
+        "iss-sec-portfolio",
+    ]
+
+    # A revocation that is not persisted must not report success: the process
+    # would exit 0 and the next verify would accept the token.
+    assert cli_main([*base, "revoke", "--jti", "jti-does-not-matter"]) == 2
     assert "config error" in capsys.readouterr().err
 
 

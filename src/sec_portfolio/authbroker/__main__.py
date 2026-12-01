@@ -10,9 +10,11 @@ environment variable; it is never embedded in the module or in the token.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import os
 import sys
+import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -62,7 +64,9 @@ def _load_revocations(path: str | None, *, allow_missing: bool) -> set[str]:
     would silently re-enable every revoked `jti` after a typo or a deleted file.
     """
     if path is None:
-        return set()
+        # Omitting the flag is not "no revocations": it would silently re-enable
+        # every revoked jti. verify and revoke must name the shared file.
+        raise ValueError("--revocations is required for verify and revoke")
     file = Path(path)
     if not file.exists():
         if allow_missing:
@@ -82,9 +86,35 @@ def _save_revocations(path: str, revoked: set[str]) -> None:
     the previous list intact.
     """
     target = Path(path)
-    staging = target.with_name(f"{target.name}.tmp")
-    staging.write_text(json.dumps(sorted(revoked)), encoding="utf-8")
-    os.replace(staging, target)
+    fd, staging_name = tempfile.mkstemp(
+        dir=target.parent, prefix=f".{target.name}.", suffix=".tmp"
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(sorted(revoked)))
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(staging_name, target)
+    except OSError:
+        Path(staging_name).unlink(missing_ok=True)
+        raise
+
+
+def _revoke_in_file(path: str, jti: str) -> None:
+    """Add ``jti`` to the shared revocation file under an exclusive lock.
+
+    A read-modify-write without a lock loses a concurrent revocation: two
+    processes each read the same list and the last writer installs its snapshot.
+    The lock serialises the pair; the unique staging name prevents two writers
+    from interleaving into one temp file.
+    """
+    lock_path = Path(path + ".lock")
+    with open(lock_path, "a", encoding="utf-8") as lock_handle:
+        fcntl.flock(lock_handle, fcntl.LOCK_EX)
+        revoked = _load_revocations(path, allow_missing=True)
+        revoked.add(jti)
+        _save_revocations(path, revoked)
+        fcntl.flock(lock_handle, fcntl.LOCK_UN)
 
 
 def _claims_dict(claims: Claims) -> dict[str, Any]:
@@ -144,7 +174,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             audience=args.audience,
             issuer=args.issuer,
         )
-        revoked = _load_revocations(args.revocations, allow_missing=args.command != "verify")
+        revoked = (
+            set()
+            if args.command == "issue"
+            else _load_revocations(args.revocations, allow_missing=args.command == "revoke")
+        )
     except (OSError, ValueError) as exc:
         print(f"config error: {exc}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
@@ -159,10 +193,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             claims = broker.verify(args.token, args.required_scope)
             print(json.dumps(_claims_dict(claims), sort_keys=True))
         else:
-            broker.revoke(args.jti)
-            if args.revocations is not None:
-                revoked.add(args.jti)
-                _save_revocations(args.revocations, revoked)
+            # The in-process set dies with the process; only the shared file
+            # survives. Persist under a lock, and never report success for a
+            # revocation that was not written.
+            assert args.revocations is not None
+            _revoke_in_file(args.revocations, args.jti)
     except TokenError as exc:
         print(str(exc), file=sys.stderr)
         return EXIT_TOKEN_ERROR
