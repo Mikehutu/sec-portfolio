@@ -36,7 +36,10 @@ name — e.g. `allowed_tools={"fs.read", "secrets:read"}` grants `fs.read` and t
 7. Definition hash equals the pin → `DESCRIPTION_DRIFT` if it changed or if the tool is
    unpinned (an unpinned definition cannot be verified).
 8. JSON Schema subset check → `SCHEMA_INVALID`.
-9. Escalation rules → `PRIV_ESCALATION`.
+9. Escalation rules → `PRIV_ESCALATION`. Arguments that cannot be evaluated at all
+   (embedded NUL byte, nesting beyond the interpreter recursion limit) are denied
+   `SCHEMA_INVALID` rather than raising out of `handle`, so the one-record-per-request
+   invariant holds even for hostile input.
 10. Forward; a transport exception, an upstream `error`, or a non-object response →
     `UPSTREAM_ERROR`. Otherwise the call is audited `ALLOW` and the upstream `result` is
     returned.
@@ -51,7 +54,7 @@ than serving a partially trusted catalogue.
 |---|---|
 | `SCHEMA_INVALID` | malformed envelope, `params` not matching `ToolCallParams`, or arguments failing the tool schema |
 | `TOOL_NOT_ALLOWED` | unknown identity, tool not in the allowlist, tool missing upstream, or method not proxied |
-| `PRIV_ESCALATION` | an argument path resolves outside `workspace_root`, a shell interpreter/`command`-style key appears, or a `secret`/`token`/`password`/`key` argument appears without the `secrets:read` grant |
+| `PRIV_ESCALATION` | an argument path resolves outside `workspace_root` (including every `file:` URI spelling), a shell interpreter/`command`-style key appears, or a credential-shaped argument key (`secret`, `token`, `password`, `passwd`, `key`, `credential`, `cookie`, `authorization`, `bearer`, `auth`, `x-auth`) appears without the `secrets:read` grant |
 | `DESCRIPTION_DRIFT` | the tool definition hash no longer matches the pin, or the tool has no pin |
 | `UPSTREAM_ERROR` | transport failure, upstream `error` response, or no transport configured |
 
@@ -73,7 +76,13 @@ One line per handled request, appended (never rewritten):
 ```
 
 `arg_hash` is the SHA-256 of the canonical JSON arguments (key order irrelevant); it is
-`null` when the request carried no arguments (`tools/list`, unknown identity).
+`null` when the request carried no arguments (`tools/list`, unknown identity). Arguments
+that cannot be canonicalised (e.g. extreme nesting) hash to a fixed sentinel instead of
+aborting the audit write.
+
+The log is opened append-only, owner-only (`0600`), with `O_NOFOLLOW`: a symlink planted at
+the audit path is refused with `OSError` rather than followed, because the audit path must
+not become a write primitive into a location the caller chose.
 
 ## CLI (dry run)
 
@@ -91,10 +100,12 @@ Policy file:
                             "pinned": {"fs.read": "<sha256 of the definition>"}}}}
 ```
 
-Request corpus: one JSON object per line, `{"identity": "...", "request": {...}}`. The CLI
-prints one JSON-RPC response per line and exits 0; unreadable input exits 2. There is no
-live server, so a call that passes every check is audited `UPSTREAM_ERROR` — the dry run
-proves the policy decision, not the execution.
+Request corpus: one JSON object per line, `{"identity": "...", "request": {...}}`. An
+entry with no `identity` (or an empty one) is **not** defaulted: it is treated as the
+reserved identity `<unidentified>`, which can never be registered, so it is denied
+`TOOL_NOT_ALLOWED`. The CLI prints one JSON-RPC response per line and exits 0; unreadable
+input exits 2. There is no live server, so a call that passes every check is audited
+`UPSTREAM_ERROR` — the dry run proves the policy decision, not the execution.
 
 ## What this proves
 
@@ -115,3 +126,9 @@ proves the policy decision, not the execution.
   slice targets the JSON-RPC tool surface and the schema subset above.
 - That the escalation heuristics are complete: a legitimate argument named `key`, or a
   path-looking string, is refused by design (fail-closed), so expect false positives.
+- That a non-`file:` URI is harmless. Any other scheme is treated as a network URL, not a
+  filesystem path; a tool that interprets such a URI as a local read is outside what this
+  proxy can see.
+- That `identity` is authenticated. It is a caller-supplied string with no binding to a
+  credential, so an agent that can name its own identity selects its own policy. Do not put
+  this in front of a live transport without an authentication broker.

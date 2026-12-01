@@ -54,9 +54,11 @@ PYTHONPATH=src .venv/bin/python -m sec_portfolio.mcpguard \
 Replays MCP JSON-RPC requests through a deny-by-default proxy: per-identity tool allowlist,
 Pydantic `extra="forbid"` params plus a JSON Schema check, description-hash pinning against
 rug pulls, three privilege-escalation rules, and exactly one JSONL audit record per call.
-The dry run never executes a tool: a call that passes every check is audited
-`UPSTREAM_ERROR` because no server is attached. Contract, reason codes and limits:
-src/sec_portfolio/mcpguard/README.md.
+The workspace boundary normalises every `file:` URI spelling, an argument that cannot be
+evaluated is a deny rather than a crash, the CLI never defaults an identity, and the audit
+log is owner-only and refuses a symlinked path. The dry run never executes a tool: a call
+that passes every check is audited `UPSTREAM_ERROR` because no server is attached. Contract,
+reason codes and limits: src/sec_portfolio/mcpguard/README.md.
 
 ## Honest notes
 

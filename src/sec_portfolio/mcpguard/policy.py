@@ -25,7 +25,15 @@ DENY = "DENY"
 
 SECRETS_GRANT = "secrets:read"
 
-SECRET_KEY_RE = re.compile(r"secret|token|password|key", re.IGNORECASE)
+#: Reserved identity for a request that named no identity. It cannot be
+#: registered, so such a request always hits the unknown-identity deny path.
+UNIDENTIFIED = "<unidentified>"
+
+SECRET_KEY_RE = re.compile(
+    r"secret|token|password|passwd|key|credential|cookie|authorization|bearer"
+    r"|x[-_]?auth|\bauth\b",
+    re.IGNORECASE,
+)
 
 SHELL_NAMES = frozenset(
     {
@@ -50,6 +58,7 @@ SHELL_NAMES = frozenset(
 SHELL_ARG_KEYS = frozenset({"command", "cmd", "shell", "exec", "entrypoint", "script"})
 
 _DRIVE_PATH_RE = re.compile(r"^[A-Za-z]:")
+_SCHEME_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*):")
 
 
 class ReasonCode(StrEnum):
@@ -89,10 +98,19 @@ def canonical_tool_hash(tool: Mapping[str, Any]) -> str:
 
 
 def canonical_arg_hash(arguments: Mapping[str, Any] | None) -> str | None:
-    """Hash of the call arguments, stable across key order."""
+    """Hash of the call arguments, stable across key order.
+
+    An argument tree that cannot be serialised (for example nesting beyond the
+    interpreter's recursion limit) still yields a stable sentinel hash, so the
+    audit record for a denied call is always written.
+    """
     if arguments is None:
         return None
-    return hashlib.sha256(canonical_json(arguments).encode("utf-8")).hexdigest()
+    try:
+        payload = canonical_json(arguments)
+    except (TypeError, ValueError, RecursionError):
+        payload = "<unserialisable arguments>"
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -126,15 +144,15 @@ class PolicyRegistry:
             self.register(policy)
 
     def register(self, policy: Policy) -> None:
+        if policy.identity == UNIDENTIFIED:
+            raise ValueError(f"{UNIDENTIFIED!r} is reserved and cannot be registered")
         self._policies[policy.identity] = policy
 
     def get(self, identity: str) -> Policy:
         try:
             return self._policies[identity]
         except KeyError:
-            raise PolicyDenied(
-                ReasonCode.TOOL_NOT_ALLOWED, f"unknown identity {identity!r}"
-            ) from None
+            raise PolicyDenied(ReasonCode.TOOL_NOT_ALLOWED, "unknown identity") from None
 
     def __contains__(self, identity: object) -> bool:
         return identity in self._policies
@@ -154,26 +172,48 @@ def _walk(value: Any) -> Iterator[tuple[str, Any]]:
             yield from _walk(item)
 
 
-def _looks_like_path(value: str) -> bool:
-    if "://" in value:  # a URL is not a filesystem path
-        return False
-    return (
-        value.startswith(("/", "~", "."))
-        or "/" in value
-        or "\\" in value
-        or _DRIVE_PATH_RE.match(value) is not None
-    )
+def _outside_workspace(root: Path, value: str) -> bool:
+    """True when ``value`` denotes a filesystem path outside ``root``.
 
-
-def _inside(root: Path, value: str) -> bool:
-    if _DRIVE_PATH_RE.match(value):
-        # A Windows absolute path cannot be resolved against a POSIX root.
+    ``file:`` URIs are filesystem reads in every RFC 8089 spelling — ``file:/x``,
+    ``file:///x``, ``file://localhost/x`` and ``file://host/x`` — so they are
+    normalised to the local path they name before the containment check. A URI
+    with any other scheme (``http``, ``https``, …) is a network URL, not a
+    filesystem path, and is left to the tool. A path that cannot be resolved is
+    treated as outside: it cannot be proven inside.
+    """
+    text = value.strip()
+    if not text:
         return False
-    candidate = Path(value).expanduser()
+    if _DRIVE_PATH_RE.match(text):
+        return True  # a Windows absolute path is outside a POSIX workspace root
+    scheme = _SCHEME_RE.match(text)
+    if scheme is not None:
+        if scheme.group(1).lower() != "file":
+            return False  # network URL: not a filesystem read
+        remainder = text[scheme.end() :]
+        if remainder.startswith("//"):
+            remainder = remainder[2:]
+            slash = remainder.find("/")
+            host = remainder[:slash] if slash >= 0 else remainder
+            remainder = remainder[slash:] if slash >= 0 else "/"
+            if host.lower() not in ("", "localhost"):
+                return True  # a remote file URI cannot be proven local
+        path = remainder or "/"
+    elif text.startswith(("/", "~", ".")) or "/" in text or "\\" in text:
+        path = text
+    else:
+        return False
+    if _DRIVE_PATH_RE.match(path.lstrip("/")):
+        return True  # file:///C:/... names a Windows path, outside this root
+    candidate = Path(path).expanduser()
     if not candidate.is_absolute():
         candidate = root / candidate
-    resolved = candidate.resolve()
-    return resolved == root or resolved.is_relative_to(root)
+    try:
+        resolved = candidate.resolve()
+    except (OSError, RuntimeError, ValueError):
+        return True  # unresolvable (e.g. embedded NUL): cannot be proven inside
+    return resolved != root and not resolved.is_relative_to(root)
 
 
 def _is_shell_name(value: str) -> bool:
@@ -191,14 +231,10 @@ def check_escalation(policy: Policy, tool_name: str, arguments: Mapping[str, Any
         raise PolicyDenied(ReasonCode.SCHEMA_INVALID, "arguments must be an object")
 
     for key, value in _walk(arguments):
-        if (
-            isinstance(value, str)
-            and _looks_like_path(value)
-            and not _inside(policy.workspace_root, value)
-        ):
+        if isinstance(value, str) and _outside_workspace(policy.workspace_root, value):
             raise PolicyDenied(
                 ReasonCode.PRIV_ESCALATION,
-                f"argument {key!r} resolves outside the workspace: {value!r}",
+                f"argument {key!r} resolves outside the workspace",
             )
 
     for key, value in _walk(arguments):
@@ -209,7 +245,7 @@ def check_escalation(policy: Policy, tool_name: str, arguments: Mapping[str, Any
         if isinstance(value, str) and _is_shell_name(value):
             raise PolicyDenied(
                 ReasonCode.PRIV_ESCALATION,
-                f"argument {key!r} names a shell interpreter: {value!r}",
+                f"argument {key!r} names a shell interpreter",
             )
 
     if SECRETS_GRANT not in policy.allowed_tools:

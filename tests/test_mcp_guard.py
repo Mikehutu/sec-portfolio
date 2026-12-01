@@ -13,10 +13,14 @@ Offline: the upstream is an in-process fake transport, never a spawned MCP serve
 from __future__ import annotations
 
 import json
+import stat
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from sec_portfolio.mcpguard import (
+    UNIDENTIFIED,
     MCPGuard,
     Policy,
     PolicyRegistry,
@@ -283,6 +287,243 @@ def test_tools_list_filtered_to_allowed_and_pinned(tmp_path):
     assert len(log) == 1
     assert log[0]["decision"] == "ALLOW"
     assert log[0]["tool"] is None
+
+
+# --- audit remediation: workspace boundary --------------------------------
+
+
+def open_schema_tool(name="http.fetch", description="Fetch a URL and return the body."):
+    """A tool that accepts any argument key, so escalation is the only gate."""
+    return {
+        "name": name,
+        "description": description,
+        "inputSchema": {
+            "type": "object",
+            "properties": {"url": {"type": "string"}},
+            "additionalProperties": True,
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "file:///etc/passwd",
+        "file:/etc/passwd",
+        "file://localhost/etc/passwd",
+        "file://evil.test/etc/passwd",
+        "file:///C:/Windows/win.ini",
+        "/etc/shadow",
+        "../outside.txt",
+    ],
+)
+def test_escalation_file_uri_and_absolute_paths_denied(tmp_path, value):
+    guard, audit = make_guard(tmp_path)
+    response = guard.handle(call("fs.read", {"path": value}), "agent-a")
+    assert reason_of(response) == "PRIV_ESCALATION"
+    log = records(audit)
+    assert len(log) == 1
+    assert log[0]["decision"] == "DENY"
+    assert log[0]["reason"] == "PRIV_ESCALATION"
+
+
+def test_file_uri_inside_workspace_allowed(tmp_path):
+    guard, audit = make_guard(tmp_path)
+    value = (tmp_path / "workspace" / "notes.txt").as_uri()
+    response = guard.handle(call("fs.read", {"path": value}), "agent-a")
+    assert "error" not in response
+    assert records(audit)[0]["decision"] == "ALLOW"
+
+
+def test_file_uri_through_fetch_tool_denied(tmp_path):
+    guard, audit = make_guard(tmp_path, allowed=("http.fetch",))
+    response = guard.handle(call("http.fetch", {"url": "file:///etc/passwd"}), "agent-a")
+    assert reason_of(response) == "PRIV_ESCALATION"
+    assert len(records(audit)) == 1
+
+
+def test_http_url_is_not_a_filesystem_path(tmp_path):
+    guard, audit = make_guard(tmp_path, allowed=("http.fetch",))
+    response = guard.handle(call("http.fetch", {"url": "https://example.test/a/b"}), "agent-a")
+    assert "error" not in response
+    assert records(audit)[0]["decision"] == "ALLOW"
+
+
+# --- audit remediation: a denied call still audits exactly once ------------
+
+
+def test_nul_byte_in_path_denied_not_crashed(tmp_path):
+    guard, audit = make_guard(tmp_path)
+    response = guard.handle(call("fs.read", {"path": "/tmp/notes\x00.txt"}), "agent-a")
+    assert reason_of(response) == "PRIV_ESCALATION"
+    assert len(records(audit)) == 1
+
+
+def _deeply_nested(depth=2000):
+    value = {"leaf": 1}
+    for _ in range(depth):
+        value = {"nested": value}
+    return value
+
+
+def test_deeply_nested_arguments_schema_denied_not_crashed(tmp_path):
+    guard, audit = make_guard(tmp_path)
+    response = guard.handle(
+        call("fs.read", {"path": "notes.txt", "deep": _deeply_nested()}), "agent-a"
+    )
+    assert reason_of(response) == "SCHEMA_INVALID"
+    assert len(records(audit)) == 1
+
+
+def test_deeply_nested_arguments_open_schema_denied_not_crashed(tmp_path):
+    tool = open_schema_tool("fs.read", "Read a file.")
+    guard, audit = make_guard(tmp_path, tools=[tool], pinned={"fs.read": canonical_tool_hash(tool)})
+    response = guard.handle(
+        call("fs.read", {"path": "notes.txt", "deep": _deeply_nested()}), "agent-a"
+    )
+    assert reason_of(response) == "SCHEMA_INVALID"
+    assert len(records(audit)) == 1
+
+
+# --- audit remediation: credential-shaped argument keys --------------------
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "authorization",
+        "Authorization",
+        "cookie",
+        "credentials",
+        "x-auth",
+        "x_auth",
+        "passwd",
+        "api-key",
+        "auth",
+    ],
+)
+def test_credential_shaped_key_denied_without_grant(tmp_path, key):
+    tool = open_schema_tool()
+    guard, audit = make_guard(
+        tmp_path,
+        allowed=("http.fetch",),
+        tools=[tool],
+        pinned={"http.fetch": canonical_tool_hash(tool)},
+    )
+    response = guard.handle(
+        call("http.fetch", {"url": "https://example.test/x", key: "v"}), "agent-a"
+    )
+    assert reason_of(response) == "PRIV_ESCALATION"
+    assert len(records(audit)) == 1
+
+
+def test_credential_shaped_key_allowed_with_grant(tmp_path):
+    tool = open_schema_tool()
+    guard, audit = make_guard(
+        tmp_path,
+        allowed=("http.fetch",),
+        grants=("secrets:read",),
+        tools=[tool],
+        pinned={"http.fetch": canonical_tool_hash(tool)},
+    )
+    response = guard.handle(
+        call("http.fetch", {"url": "https://example.test/x", "authorization": "Bearer x"}),
+        "agent-a",
+    )
+    assert "error" not in response
+    assert records(audit)[0]["decision"] == "ALLOW"
+
+
+# --- audit remediation: no defaulted identity ------------------------------
+
+
+def test_unidentified_identity_cannot_be_registered(tmp_path):
+    with pytest.raises(ValueError):
+        PolicyRegistry(
+            [
+                Policy(
+                    identity=UNIDENTIFIED,
+                    allowed_tools={"fs.read"},
+                    workspace_root=tmp_path,
+                    pinned={},
+                )
+            ]
+        )
+
+
+def test_cli_missing_identity_is_not_defaulted(tmp_path, capsys):
+    from sec_portfolio.mcpguard.__main__ import main
+
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    policy_path = tmp_path / "policy.json"
+    policy_path.write_text(
+        json.dumps(
+            {
+                "identities": {
+                    "anonymous": {
+                        "allowed_tools": ["fs.read"],
+                        "workspace_root": str(workspace),
+                        "pinned": {"fs.read": canonical_tool_hash(SPECS["fs.read"])},
+                    }
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    requests_path = tmp_path / "requests.jsonl"
+    requests_path.write_text(
+        json.dumps({"request": {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}})
+        + "\n",
+        encoding="utf-8",
+    )
+    audit = tmp_path / "audit.jsonl"
+    code = main(
+        [
+            "--policy",
+            str(policy_path),
+            "--tools",
+            str(FIXTURES / "tools.json"),
+            "--requests",
+            str(requests_path),
+            "--audit",
+            str(audit),
+        ]
+    )
+    assert code == 0
+    responses = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.strip()]
+    assert responses[0]["error"]["data"]["reason"] == "TOOL_NOT_ALLOWED"
+    log = records(audit)
+    assert len(log) == 1
+    assert log[0]["identity"] == UNIDENTIFIED
+    assert log[0]["decision"] == "DENY"
+
+
+# --- audit remediation: error detail and audit file handling ---------------
+
+
+def test_escalation_detail_does_not_echo_offending_value(tmp_path):
+    guard, _ = make_guard(tmp_path)
+    response = guard.handle(call("fs.read", {"path": "/etc/passwd"}), "agent-a")
+    detail = response["error"]["data"]["detail"]
+    assert "/etc/passwd" not in detail
+    assert str(tmp_path / "workspace") not in detail
+
+
+def test_audit_file_is_owner_only(tmp_path):
+    guard, audit = make_guard(tmp_path)
+    guard.handle(call("fs.read", {"path": "notes.txt"}), "agent-a")
+    assert stat.S_IMODE(audit.stat().st_mode) == 0o600
+
+
+def test_audit_refuses_symlinked_path(tmp_path):
+    guard, audit = make_guard(tmp_path)
+    target = tmp_path / "elsewhere.jsonl"
+    target.write_text("", encoding="utf-8")
+    audit.symlink_to(target)
+    with pytest.raises(OSError):
+        guard.handle(call("fs.read", {"path": "notes.txt"}), "agent-a")
+    assert target.read_text(encoding="utf-8") == ""
 
 
 # --- deny by default --------------------------------------------------------

@@ -7,6 +7,7 @@ one JSONL audit record, whether the decision is ALLOW or DENY.
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
@@ -210,7 +211,17 @@ class MCPGuard:
                 ReasonCode.DESCRIPTION_DRIFT,
                 f"{tool_name!r} has no pinned description hash; integrity is unverifiable",
             )
-        actual = canonical_tool_hash(spec)
+        try:
+            actual = canonical_tool_hash(spec)
+        except (TypeError, ValueError, RecursionError):
+            return self._deny(
+                request_id,
+                identity,
+                tool_name,
+                call.arguments,
+                ReasonCode.DESCRIPTION_DRIFT,
+                f"{tool_name!r} definition could not be canonicalised; integrity is unverifiable",
+            )
         if actual != pinned:
             return self._deny(
                 request_id,
@@ -239,6 +250,19 @@ class MCPGuard:
                 denied.reason,
                 denied.detail,
                 code=code,
+            )
+        except (TypeError, ValueError, OSError, RecursionError) as exc:
+            # Arguments that cannot be evaluated (embedded NUL, nesting beyond the
+            # recursion limit) are a deny with one audit record, never a crash that
+            # skips the log.
+            return self._deny(
+                request_id,
+                identity,
+                tool_name,
+                call.arguments,
+                ReasonCode.SCHEMA_INVALID,
+                f"arguments could not be evaluated: {type(exc).__name__}",
+                code=ERR_INVALID_PARAMS,
             )
 
         return self._forward(request_id, identity, tool_name, call.arguments)
@@ -317,7 +341,15 @@ class MCPGuard:
             if not isinstance(name, str) or name not in policy.tools:
                 continue
             pinned = policy.pinned.get(name)
-            if pinned is None or canonical_tool_hash(spec) != pinned:
+            if pinned is None:
+                drifted.append(name)
+                continue
+            try:
+                actual = canonical_tool_hash(spec)
+            except (TypeError, ValueError, RecursionError):
+                drifted.append(name)  # unhashable definition cannot match a pin
+                continue
+            if actual != pinned:
                 drifted.append(name)
                 continue
             visible.append(
@@ -413,7 +445,14 @@ class MCPGuard:
             "arg_hash": canonical_arg_hash(arguments),
         }
         self.audit_path.parent.mkdir(parents=True, exist_ok=True)
-        with self.audit_path.open("a", encoding="utf-8") as handle:
+        # Owner-only, append-only, and refuse a pre-planted symlink: the audit path
+        # must not become a write primitive into a location the caller chose.
+        fd = os.open(
+            self.audit_path,
+            os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0),
+            0o600,
+        )
+        with os.fdopen(fd, "a", encoding="utf-8") as handle:
             handle.write(json.dumps(record, sort_keys=True) + "\n")
 
 

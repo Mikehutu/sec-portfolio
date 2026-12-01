@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased — s04-mcp-guard (security remediation)
+
+### Fixed
+
+- `PRIV_ESCALATION` bypass through URI spelling: the workspace-boundary rule now normalises
+  every RFC 8089 `file:` form (`file:/x`, `file:///x`, `file://localhost/x`, `file://host/x`,
+  `file:///C:/...`) to the path it names before the containment check. Previously any value
+  containing `://` was skipped entirely, so `file:///etc/passwd` reached an allowed fetch
+  tool unexamined.
+- Denied calls could escape `handle` and write zero audit records: an embedded NUL byte
+  (`ValueError` from `resolve()`), or arguments nested beyond the interpreter recursion limit
+  (`RecursionError` in `_walk`/`_validate`/canonical JSON), now deny `SCHEMA_INVALID` with
+  exactly one record. `canonical_arg_hash` falls back to a fixed sentinel instead of raising.
+  An unhashable upstream tool definition is `DESCRIPTION_DRIFT`.
+- Credential rule widened from argument key names `secret|token|password|key` to also cover
+  `passwd`, `credential`, `cookie`, `authorization`, `bearer`, `auth`, `x-auth`/`x_auth`.
+- The CLI no longer defaults a missing identity to `"anonymous"`. An unnamed entry is the
+  reserved identity `<unidentified>`, which `PolicyRegistry` refuses to register, so it is
+  denied `TOOL_NOT_ALLOWED` even if an `anonymous` policy exists.
+- Escalation error `detail` no longer echoes the offending argument value or the workspace
+  root back to the agent.
+- Audit log is opened `O_APPEND | O_NOFOLLOW` with mode `0600`: owner-only, and a symlink
+  planted at the audit path is refused rather than followed.
+- Tests: 28 remediation cases (file-URI spellings, NUL byte, deep nesting, credential keys,
+  identity defaulting, detail reflection, audit permissions and symlink refusal).
+
 ## Unreleased — s04-mcp-guard
 
 ### Added

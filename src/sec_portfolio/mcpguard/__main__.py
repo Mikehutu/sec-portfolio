@@ -20,7 +20,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from .policy import Policy, PolicyRegistry
+from .policy import UNIDENTIFIED, Policy, PolicyRegistry
 from .proxy import FileTransport, MCPGuard
 
 EXIT_OK, EXIT_INPUT_ERROR = 0, 2
@@ -72,7 +72,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     guard = MCPGuard(registry, args.audit, transport, server=args.server)
     for entry in entries:
         request = entry.get("request", entry) if isinstance(entry, dict) else entry
-        identity = entry.get("identity", "anonymous") if isinstance(entry, dict) else "anonymous"
+        identity = entry.get("identity") if isinstance(entry, dict) else None
+        if not isinstance(identity, str) or not identity:
+            # Never default an identity: an unnamed principal is unidentified and
+            # therefore denied, even if a policy happens to be called "anonymous".
+            identity = UNIDENTIFIED
         print(json.dumps(guard.handle(request, identity), sort_keys=True))
     return EXIT_OK
 
