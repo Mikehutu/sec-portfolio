@@ -2,11 +2,16 @@
 
 ### Module: `s01-log-triage`
 
+
 - [x] Read docs/plans/s01-log-triage.md
 - [x] Confirm target files:
+      src/sec_portfolio/logtriage/__init__.py,
+      src/sec_portfolio/logtriage/README.md,
+      src/sec_portfolio/logtriage/__main__.py,
       src/sec_portfolio/logtriage/core.py,
       src/sec_portfolio/logtriage/cli.py,
-      tests/test_log_triage.py
+      tests/test_log_triage.py,
+      tests/fixtures/
 - [x] Implementation: JSONL ingest, beacon detector, model scoring, noise budget
 - [x] Tests: planted beacon found, benign day clean
 
@@ -17,11 +22,16 @@
 
 ### Module: `s04-mcp-guard`
 
+
 - [ ] Read docs/plans/s04-mcp-guard.md
 - [ ] Confirm target files:
-      src/sec_portfolio/mcpguard/proxy.py,
+      src/sec_portfolio/mcpguard/__init__.py,
+      src/sec_portfolio/mcpguard/README.md,
+      src/sec_portfolio/mcpguard/__main__.py,
       src/sec_portfolio/mcpguard/policy.py,
-      tests/test_mcp_guard.py
+      src/sec_portfolio/mcpguard/proxy.py,
+      tests/test_mcp_guard.py,
+      tests/fixtures/mcp/
 - [ ] Implementation: JSON-RPC proxy, schema enforcement, escalation deny, audit log
 - [ ] Tests: escalation denied with one PRIV_ESCALATION record
 
@@ -32,11 +42,16 @@
 
 ### Module: `s08-code-auditor`
 
+
 - [ ] Read docs/plans/s08-code-auditor.md
 - [ ] Confirm target files:
+      src/sec_portfolio/codeaudit/__init__.py,
+      src/sec_portfolio/codeaudit/README.md,
+      src/sec_portfolio/codeaudit/__main__.py,
       src/sec_portfolio/codeaudit/astscan.py,
       src/sec_portfolio/codeaudit/sbom.py,
-      tests/test_code_auditor.py
+      tests/test_code_auditor.py,
+      tests/fixtures/audit/
 - [ ] Implementation: AST scan, dependency checks, dangerous calls, AI-SBOM
 - [ ] Tests: hallucinated dependency flagged, clean fixture clean
 
@@ -47,8 +62,12 @@
 
 ### Module: `s07-auth-broker`
 
+
 - [ ] Read docs/plans/s07-auth-broker.md
 - [ ] Confirm target files:
+      src/sec_portfolio/authbroker/__init__.py,
+      src/sec_portfolio/authbroker/README.md,
+      src/sec_portfolio/authbroker/__main__.py,
       src/sec_portfolio/authbroker/tokens.py,
       src/sec_portfolio/authbroker/broker.py,
       tests/test_auth_broker.py
@@ -62,11 +81,16 @@
 
 ### Module: `s02-mutation-fuzzer`
 
+
 - [ ] Read docs/plans/s02-mutation-fuzzer.md
 - [ ] Confirm target files:
-      src/sec_portfolio/fuzz/engine.py,
+      src/sec_portfolio/fuzz/__init__.py,
+      src/sec_portfolio/fuzz/README.md,
+      src/sec_portfolio/fuzz/__main__.py,
       src/sec_portfolio/fuzz/target.py,
-      tests/test_mutation_fuzzer.py
+      src/sec_portfolio/fuzz/engine.py,
+      tests/test_mutation_fuzzer.py,
+      tests/fixtures/fuzz/
 - [ ] Implementation: mutation engine, model payloads, crash record, minimizer
 - [ ] Tests: seeded crash found with minimized reproducer
 
@@ -77,8 +101,12 @@
 
 ### Module: `s03-crescendo`
 
+
 - [ ] Read docs/plans/s03-crescendo.md
 - [ ] Confirm target files:
+      src/sec_portfolio/crescendo/__init__.py,
+      src/sec_portfolio/crescendo/README.md,
+      src/sec_portfolio/crescendo/__main__.py,
       src/sec_portfolio/crescendo/harness.py,
       src/sec_portfolio/crescendo/scorer.py,
       tests/test_crescendo.py
@@ -92,11 +120,16 @@
 
 ### Module: `s05-ir-agent`
 
+
 - [ ] Read docs/plans/s05-ir-agent.md
 - [ ] Confirm target files:
+      src/sec_portfolio/ir/__init__.py,
+      src/sec_portfolio/ir/README.md,
+      src/sec_portfolio/ir/__main__.py,
       src/sec_portfolio/ir/rules.py,
       src/sec_portfolio/ir/timeline.py,
-      tests/test_ir_agent.py
+      tests/test_ir_agent.py,
+      tests/fixtures/ir/
 - [ ] Implementation: IOC extraction, YARA rule generation, timeline, mock containment
 - [ ] Tests: rule matches malicious fixture, rejects benign fixtures
 
@@ -107,10 +140,14 @@
 
 ### Module: `s06-vision-evasion`
 
+
 - [ ] Read docs/plans/s06-vision-evasion.md
 - [ ] Confirm target files:
-      src/sec_portfolio/vision/fgsm.py,
+      src/sec_portfolio/vision/__init__.py,
+      src/sec_portfolio/vision/README.md,
+      src/sec_portfolio/vision/__main__.py,
       src/sec_portfolio/vision/model.py,
+      src/sec_portfolio/vision/fgsm.py,
       tests/test_vision_evasion.py
 - [ ] Implementation: NumPy classifier, FGSM, accuracy delta, adversarial training
 - [ ] Tests: accuracy drop of at least 0.30
@@ -122,10 +159,14 @@
 
 ### Module: `s10-cicd-gate`
 
+
 - [ ] Read docs/plans/s10-cicd-gate.md
 - [ ] Confirm target files:
-      src/sec_portfolio/cicdgate/gate.py,
+      src/sec_portfolio/cicdgate/__init__.py,
+      src/sec_portfolio/cicdgate/README.md,
+      src/sec_portfolio/cicdgate/__main__.py,
       src/sec_portfolio/cicdgate/payloads.py,
+      src/sec_portfolio/cicdgate/gate.py,
       tests/test_cicd_gate.py
 - [ ] Implementation: payload bank, bypass rate, threshold exit code
 - [ ] Tests: 0.30 blocks, 0.05 passes
@@ -137,8 +178,12 @@
 
 ### Module: `s09-enclave`
 
+
 - [ ] Read docs/plans/s09-enclave.md
 - [ ] Confirm target files:
+      src/sec_portfolio/enclave/__init__.py,
+      src/sec_portfolio/enclave/README.md,
+      src/sec_portfolio/enclave/__main__.py,
       src/sec_portfolio/enclave/seal.py,
       src/sec_portfolio/enclave/attest.py,
       tests/test_enclave.py
@@ -152,11 +197,16 @@
 
 ### Module: `s11-credmon`
 
+
 - [ ] Read docs/plans/s11-credmon.md
 - [ ] Confirm target files:
+      src/sec_portfolio/credmon/__init__.py,
+      src/sec_portfolio/credmon/README.md,
+      src/sec_portfolio/credmon/__main__.py,
       src/sec_portfolio/credmon/matcher.py,
       src/sec_portfolio/credmon/report.py,
-      tests/test_credmon.py
+      tests/test_credmon.py,
+      tests/fixtures/creds/
 - [ ] Implementation: synthetic corpus matcher, notification-only report
 - [ ] Tests: 1 match, 0 reset actions, synthetic corpus enforced
 
@@ -167,11 +217,16 @@
 
 ### Module: `s12-framework-audit`
 
+
 - [ ] Read docs/plans/s12-framework-audit.md
 - [ ] Confirm target files:
+      src/sec_portfolio/frameworkaudit/__init__.py,
+      src/sec_portfolio/frameworkaudit/README.md,
+      src/sec_portfolio/frameworkaudit/__main__.py,
       src/sec_portfolio/frameworkaudit/advisories.py,
       src/sec_portfolio/frameworkaudit/report.py,
-      tests/test_framework_audit.py
+      tests/test_framework_audit.py,
+      tests/fixtures/advisories/
 - [ ] Implementation: advisory mapping, embargo state, disclosure report
 - [ ] Tests: 2 advisories mapped, 0 exploit payloads, embargo blocks publication
 
