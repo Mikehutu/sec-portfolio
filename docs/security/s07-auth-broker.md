@@ -1,4 +1,4 @@
-<!-- harness-stamp: e76d9393c937718433325c4be690ca89271aa72114c65a110d01a664579d9b5e version: 0.27.0 validated=582569a -->
+<!-- harness-stamp: e76d9393c937718433325c4be690ca89271aa72114c65a110d01a664579d9b5e version: 0.27.0 validated=b7b7eb3 -->
 
 # Security Audit Report: `s07-auth-broker`
 
@@ -43,5 +43,5 @@ Nothing visible rises to CRITICAL or HIGH. The visible CLI hardening is coherent
 
 VERDICT: PASS
 
-session_id: local-828db075bad980ccf3f1ba117376be7627aa08633a0b358e9f85e29a6ce94ea4
+session_id: local-beaddd84de0a8e16f5893515369878cbf083f13c318ebc7db387eec39c0f30fb
 
