@@ -58,7 +58,7 @@
 **Module Checkpoint:**
 - [x] Plan validated
 - [x] `pytest -q tests/test_code_auditor.py` exits 0
-- [ ] Merged to main
+- [x] Merged to main
 
 ### Module: `s07-auth-broker`
 
