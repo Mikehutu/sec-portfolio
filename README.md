@@ -90,7 +90,8 @@ PYTHONPATH=src .venv/bin/python -m sec_portfolio.authbroker \
 
 An OAuth2 client-credentials broker for machine clients: it mints a scoped HS256 JWT with a
 hard 300-second lifetime (a longer request fails with `TTL_EXCEEDED`, never silently
-clamped), verifies `alg`, signature, `aud`, `iss` and `exp` on every call, and revokes by
+clamped; the cap bounds effective validity, so a future-dated `iat` cannot extend it),
+verifies `alg`, signature, `aud`, `iss` and `exp` on every call, and revokes by
 `jti`. Least privilege is enforced twice — at issuance against the client registry and at
 verification against the route's required scope. Rejections carry one closed code:
 `EXPIRED`, `REVOKED`, `BAD_SIGNATURE`, `ALG_NOT_ALLOWED`, `AUD_MISMATCH`, `SCOPE_DENIED`,

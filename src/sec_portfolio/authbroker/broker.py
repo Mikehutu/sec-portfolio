@@ -87,8 +87,14 @@ class Broker:
 
         # requested_scope is untrusted client input: validate it before building the
         # set, otherwise an unhashable element escapes as TypeError instead of a
-        # TokenError and the closed-code contract leaks.
-        requested_items = list(requested_scope)
+        # TokenError and the closed-code contract leaks. A non-iterable request is
+        # the same hazard one step earlier, in list().
+        try:
+            requested_items = list(requested_scope)
+        except TypeError:
+            raise TokenError(
+                SCOPE_DENIED, "requested scope must be a sequence of strings"
+            ) from None
         if any(not isinstance(item, str) for item in requested_items):
             raise TokenError(SCOPE_DENIED, "requested scope must be a sequence of strings")
         requested = frozenset(requested_items)
@@ -118,7 +124,10 @@ class Broker:
         check runs on every call. ``required_scope`` comes from route configuration,
         so a non-string entry is a caller bug and raises ``ValueError``.
         """
-        required_items = list(required_scope)
+        try:
+            required_items = list(required_scope)
+        except TypeError:
+            raise ValueError("required_scope must be a sequence of strings") from None
         if any(not isinstance(item, str) for item in required_items):
             raise ValueError("required_scope must be a sequence of strings")
 
@@ -130,9 +139,16 @@ class Broker:
         # issuer does not carry this broker's claims, so it is reported MALFORMED.
         if payload["iss"] != self._issuer:
             raise TokenError(MALFORMED, f"issuer {payload['iss']!r} is not accepted")
+        now = self._now()
         if payload["exp"] - payload["iat"] > MAX_TTL_SECONDS:
             raise TokenError(TTL_EXCEEDED, f"lifetime exceeds {MAX_TTL_SECONDS} seconds")
-        if payload["exp"] <= self._now():
+        # The cap is on effective validity, not only on the declared window. A token
+        # whose iat sits in the future keeps exp - iat <= 300 while staying valid for
+        # far longer than the cap in wall-clock time, so the remaining lifetime is
+        # bounded against the clock too.
+        if payload["exp"] - now > MAX_TTL_SECONDS:
+            raise TokenError(TTL_EXCEEDED, f"remaining lifetime exceeds {MAX_TTL_SECONDS} seconds")
+        if payload["exp"] <= now:
             raise TokenError(EXPIRED, "token has expired")
         if payload["jti"] in self._revoked:
             raise TokenError(REVOKED, "token has been revoked")
@@ -154,4 +170,6 @@ class Broker:
 
     def revoke(self, jti: str) -> None:
         """Revoke a token id. Idempotent; an unknown ``jti`` is not an error."""
+        if not isinstance(jti, str):
+            raise ValueError("jti must be a string")
         self._revoked.add(jti)

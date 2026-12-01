@@ -309,7 +309,6 @@
 
 ### Module: `s07-auth-broker`
 
-
 - [x] Read docs/plans/s07-auth-broker.md
 - [x] Confirm target files:
       src/sec_portfolio/authbroker/__init__.py,
@@ -320,6 +319,11 @@
       tests/test_auth_broker.py
 - [x] Implementation: client credentials, scoped JWT, revocation, least privilege
 - [x] Tests: valid accepted, expired rejected, revoked rejected
+- [x] Hardening pass: the 300 s cap now bounds effective validity (`exp - now`), so a
+      future-dated `iat` cannot extend it; non-iterable `requested_scope` is
+      `SCOPE_DENIED` at issuance (never `TypeError`); non-iterable `required_scope` and a
+      non-string `revoke(jti)` are caller bugs (`ValueError`)
+- [x] Tests: 51 cases in `tests/test_auth_broker.py` (47 builder + 4 hardening)
 
 **Module Checkpoint:**
 - [ ] Plan validated

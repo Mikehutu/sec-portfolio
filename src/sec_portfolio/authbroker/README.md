@@ -32,7 +32,7 @@ with anything else raises `ValueError`.
 | `EXPIRED` | `exp <= now` (RFC 7519: the token is invalid at the expiry instant) |
 | `REVOKED` | the `jti` is in the broker's revocation set |
 | `SCOPE_DENIED` | unknown client, a scope outside the client registry, or a required scope the token was not issued for |
-| `TTL_EXCEEDED` | `ttl_seconds` outside `1..300` at issuance, or a token whose `exp - iat` exceeds 300 |
+| `TTL_EXCEEDED` | `ttl_seconds` outside `1..300` at issuance, a token whose `exp - iat` exceeds 300, or a token whose remaining lifetime `exp - now` exceeds 300 |
 
 ## Behaviour pinned by tests
 
@@ -57,18 +57,27 @@ with anything else raises `ValueError`.
 - **The 300-second cap is enforced at verification too**, not only at issuance: a validly
   signed token claiming a longer window raises `TTL_EXCEEDED`. Pinned by
   `test_token_with_overlong_lifetime_rejected`.
+- **The cap bounds effective validity, not just the declared window.** A token whose `iat`
+  sits in the future keeps `exp - iat <= 300` while remaining valid for far longer than the
+  cap in wall-clock time, so `exp - now` is bounded as well; such a token raises
+  `TTL_EXCEEDED`. Pinned by `test_future_dated_iat_cannot_extend_effective_lifetime`.
 - **Compact segments must be unpadded.** Padding a segment can decode to identical bytes,
   which would make two strings for one credential; padded input is `MALFORMED`. Pinned by
   `test_padded_base64_segment_rejected`.
 - **Duplicate JSON members are rejected** rather than resolved by parser precedence.
   Pinned by `test_duplicate_claim_members_rejected`.
 - **Untrusted input fails with `TokenError`, never `TypeError`.** `issue` rejects a
-  non-string `client_id` and any non-string or unhashable requested scope with
-  `SCOPE_DENIED`; without that check an unhashable element would crash while the request
-  set is built. `verify`'s `required_scope` is route configuration rather than client
-  input, so a non-string entry raises `ValueError` as a caller bug. Pinned by
-  `test_unhashable_scope_at_issuance_denied`, `test_unhashable_client_id_denied` and
-  `test_non_string_required_scope_is_a_programming_error`.
+  non-string `client_id` and any non-string, unhashable or non-iterable requested scope with
+  `SCOPE_DENIED`; without those checks an unhashable element would crash while the request
+  set is built and a non-iterable would crash in `list()`. `verify`'s `required_scope` is
+  route configuration rather than client input, so a non-string or non-iterable value raises
+  `ValueError` as a caller bug. `revoke` likewise refuses a non-string `jti` with
+  `ValueError` instead of silently adding it to the revocation set — an unknown but
+  well-formed `jti` is still accepted. Pinned by
+  `test_unhashable_scope_at_issuance_denied`, `test_non_iterable_scope_at_issuance_denied`,
+  `test_unhashable_client_id_denied`, `test_non_string_required_scope_is_a_programming_error`,
+  `test_non_iterable_required_scope_is_a_programming_error` and
+  `test_revoke_requires_a_string_jti`.
 
 ## CLI
 

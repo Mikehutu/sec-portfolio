@@ -165,6 +165,15 @@ def test_revoking_unknown_jti_is_not_an_error() -> None:
     broker.revoke("no-such-jti")
 
 
+def test_revoke_requires_a_string_jti() -> None:
+    broker = make_broker()
+
+    # Unknown ids are accepted, but a non-string is a caller bug: silently adding
+    # None to the revocation set would make the set untyped and unreviewable.
+    with pytest.raises(ValueError):
+        broker.revoke(None)  # type: ignore[arg-type]
+
+
 def test_revocation_only_affects_the_revoked_token() -> None:
     broker = make_broker()
     first = broker.issue("reader", ["logs:read"])
@@ -238,6 +247,17 @@ def test_unhashable_client_id_denied() -> None:
     assert exc.value.code == "SCOPE_DENIED"
 
 
+def test_non_iterable_scope_at_issuance_denied() -> None:
+    broker = make_broker()
+
+    # requested_scope is untrusted client input. A non-iterable must surface as a
+    # TokenError with a closed code, not as a TypeError from list().
+    for bad in (5, None, object()):
+        with pytest.raises(TokenError) as exc:
+            broker.issue("reader", bad)  # type: ignore[arg-type]
+        assert exc.value.code == "SCOPE_DENIED"
+
+
 def test_non_string_required_scope_is_a_programming_error() -> None:
     broker = make_broker()
     token = broker.issue("reader", ["logs:read"])
@@ -247,6 +267,15 @@ def test_non_string_required_scope_is_a_programming_error() -> None:
     # token rejection.
     with pytest.raises(ValueError):
         broker.verify(token, [123])  # type: ignore[list-item]
+
+
+def test_non_iterable_required_scope_is_a_programming_error() -> None:
+    broker = make_broker()
+    token = broker.issue("reader", ["logs:read"])
+
+    for bad in (None, 5):
+        with pytest.raises(ValueError):
+            broker.verify(token, bad)  # type: ignore[arg-type]
 
 
 # ---------------------------------------------------------- AC5: ttl / alg
@@ -406,6 +435,21 @@ def test_token_with_overlong_lifetime_rejected() -> None:
     broker = make_broker()
     payload = payload_of(broker.issue("reader", ["logs:read"]))
     payload["exp"] = payload["iat"] + 301
+
+    with pytest.raises(TokenError) as exc:
+        broker.verify(forge({"alg": "HS256", "typ": "JWT"}, payload), ["logs:read"])
+    assert exc.value.code == "TTL_EXCEEDED"
+
+
+def test_future_dated_iat_cannot_extend_effective_lifetime() -> None:
+    clock = Clock()
+    broker = make_broker(clock)
+    payload = payload_of(broker.issue("reader", ["logs:read"]))
+    # The declared window is still 300 s, but iat sits 10 000 s in the future, so
+    # the token would stay valid for 10 300 s of wall-clock time. The cap is on
+    # effective validity, not only on the declared window.
+    payload["iat"] = int(clock()) + 10_000
+    payload["exp"] = payload["iat"] + 300
 
     with pytest.raises(TokenError) as exc:
         broker.verify(forge({"alg": "HS256", "typ": "JWT"}, payload), ["logs:read"])

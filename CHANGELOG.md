@@ -1,5 +1,38 @@
 # Changelog
 
+## Unreleased — s07-auth-broker (hardening)
+
+### Fixed
+
+- The 300-second cap was enforced only on the declared window (`exp - iat`), so a token
+  whose `iat` sat in the future stayed valid for far longer than the cap in wall-clock time:
+  a forged token with `iat = now + 10 000` and `exp = iat + 300` verified for 10 300 s. The
+  cap now also bounds effective validity (`exp - now`), raising `TTL_EXCEEDED`. The clock is
+  read once per verification so both checks see the same instant. Pinned by
+  `test_future_dated_iat_cannot_extend_effective_lifetime`.
+- `Broker.issue` escaped the closed code set for a non-iterable `requested_scope`: an `int`,
+  `None` or arbitrary object raised `TypeError` from `list()` instead of
+  `TokenError("SCOPE_DENIED")`, contradicting the package README's "untrusted input fails
+  with `TokenError`, never `TypeError`" invariant. The `TypeError` is now caught and
+  reported as `SCOPE_DENIED`. Pinned by `test_non_iterable_scope_at_issuance_denied`.
+- `Broker.verify` raised `TypeError` for a non-iterable `required_scope` (`None`, an `int`).
+  It now raises `ValueError`, matching the existing non-string-entry behaviour for a caller
+  bug. Pinned by `test_non_iterable_required_scope_is_a_programming_error`.
+- `Broker.revoke` accepted a non-string `jti`, silently adding `None` to the revocation set.
+  A non-string is now a `ValueError`; an unknown but well-formed `jti` is still accepted
+  (RFC 7009 non-disclosure). Pinned by `test_revoke_requires_a_string_jti`.
+
+### Verified
+
+- Adversarial probe of the verification path: `alg: none` with an empty signature segment,
+  `alg: null`, a header with no `alg`, `exp` as float or bool, `scope` as a string,
+  non-ASCII signature, `iat`/`exp` equal, and a 10^9-second TTL request all fail closed with
+  the expected code. A `sub` swapped and re-signed verifies (the signature is the trust
+  anchor, as designed).
+- Tests: 51 cases in `tests/test_auth_broker.py` (47 from the builder pass plus 4 hardening
+  cases). `pytest -q` green across the repo; `ruff check` and `ruff format --check` clean on
+  every changed file.
+
 ## Unreleased — s07-auth-broker
 
 ### Added
