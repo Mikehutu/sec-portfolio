@@ -48,7 +48,7 @@ def first_crash(run: FuzzRun) -> CrashRecord:
 # --- AC1: deterministic stages find the seeded bug -------------------------
 
 
-def test_seeded_crash_found():
+def test_finds_crash_in_seeded_bug():
     run = fuzz(DEFAULT_SEEDS, max_iters=BUDGET, rng=random.Random(FIXED_SEED))
     assert run.iterations == BUDGET
     record = first_crash(run)
