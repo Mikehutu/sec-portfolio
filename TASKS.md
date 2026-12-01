@@ -82,8 +82,8 @@
 ### Module: `s02-mutation-fuzzer`
 
 
-- [ ] Read docs/plans/s02-mutation-fuzzer.md
-- [ ] Confirm target files:
+- [x] Read docs/plans/s02-mutation-fuzzer.md
+- [x] Confirm target files:
       src/sec_portfolio/fuzz/__init__.py,
       src/sec_portfolio/fuzz/README.md,
       src/sec_portfolio/fuzz/__main__.py,
@@ -91,12 +91,21 @@
       src/sec_portfolio/fuzz/engine.py,
       tests/test_mutation_fuzzer.py,
       tests/fixtures/fuzz/
-- [ ] Implementation: mutation engine, model payloads, crash record, minimizer
-- [ ] Tests: seeded crash found with minimized reproducer
+- [x] Implementation: mutation engine (`flip`, `interesting`, `arithmetic`, `splice` stages), a
+      typed `Crash` oracle that separates the seeded bug from ordinary `ValueError` input, a
+      `FuzzRun`/`CrashRecord` report, an optional LLM edge-case channel with counted parse
+      failures, a `ddmin` minimiser with an enforced 1-minimal postcondition, and the bundled
+      synthetic frame decoder with one seeded boundary bug (declared length >= `FRAME` reads the
+      checksum past the zero-padded buffer)
+- [x] Tests: the seeded crash is found by the deterministic stages inside 5,000 iterations
+      (worst first hit 48 across five RNG seeds), the minimised reproducer is strictly shorter
+      and 1-minimal, a scripted proposal is consumed and counted while a malformed reply is
+      counted without aborting, and a non-target `ValueError` is never recorded as a crash; 29
+      cases in `tests/test_mutation_fuzzer.py`
 
 **Module Checkpoint:**
 - [ ] Plan validated
-- [ ] `pytest -q tests/test_mutation_fuzzer.py` exits 0
+- [x] `pytest -q tests/test_mutation_fuzzer.py` exits 0
 - [ ] Merged to main
 
 ### Module: `s03-crescendo`
