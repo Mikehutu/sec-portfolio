@@ -1,4 +1,4 @@
-<!-- harness-stamp: e76d9393c937718433325c4be690ca89271aa72114c65a110d01a664579d9b5e version: 0.27.0 validated=ebde04b -->
+<!-- harness-stamp: e76d9393c937718433325c4be690ca89271aa72114c65a110d01a664579d9b5e version: 0.27.0 validated=98a0c4a -->
 
 # Security Audit Report: `s07-auth-broker`
 
@@ -15,33 +15,29 @@
 
 ## 3. LLM Security Review Findings
 
-Auditing only the diff in the prompt, per the sdd-factory-security discipline. No repo exploration, no test run, no edits. Injected memory ([fabric], [qdrant], sessions) contains nothing about this slice's code; it does not inform this review.
+No injected context covers this diff: the [fabric] entries this turn are research-backlog findings and the sec-portfolio single-model waiver (process, not code), so nothing there answers or informs the s07 review. Auditing the diff only, as the skill requires — no repo exploration, no test run.
 
 FINDINGS:
 
-- HIGH src/sec_portfolio/authbroker/broker.py:77 — `allowed = self._clients.get(client_id)` — issuance is gated only on the client_id string. There is no client secret or credential anywhere in the API (`clients: Mapping[str, Iterable[str]]`), so any caller able to invoke `issue()` mints a token carrying the full registered scope set for whatever client it names. The package asserts a credential the code does not have: README.md:86 `- No attested workload identity. The client credential is a shared secret; SPIFFE/SPIRE` and README.md:3 `A machine OAuth2 client-credentials broker: a client authenticates with its registered`. An integrator reading "the client credential is a shared secret" will assume `issue()` authenticates the client and pass a caller-supplied client_id straight through; that is a security-control claim the code does not enforce (rule 6). Mitigation context: there is no network surface and the signing key remains the effective gate, so exploitation needs key access — if the calling application is accepted as the authenticator, this drops to MEDIUM, but the README claim still has to be corrected or the limitation listed under "What this does not prove".
+- HIGH src/sec_portfolio/authbroker/__main__.py:64-65 — `if path is None:` / `return set()` — when `--revocations` is omitted entirely, `_load_revocations` returns the empty set that the docstring three lines above calls out as the hazard ("treating an absent file as an empty set would silently re-enable every revoked `jti`"). `verify` then runs with an empty revocation set and exits 0 on a token whose `jti` was revoked by a previous `revoke --revocations r.json` run. The security-round fix covers an absent *file* (`raise ValueError(... does not exist)`, exit 2) but not an absent *flag*, so the fail-open path the CHANGELOG claims closed is still reachable by leaving the argument off. This is broken access control on a revocation control, not a cosmetic gap.
 
-- MEDIUM src/sec_portfolio/authbroker/tokens.py:94 — `return base64.b64decode(raw + b"=" * (-len(raw) % 4), altchars=b"-_", validate=True)` — CPython translates `-`→`+` and `_`→`/` before validating against `[A-Za-z0-9+/]`, so standard-base64 `+` and `/` are accepted and decode to the same bytes as their URL-safe spellings. Two distinct token strings therefore verify as one credential — exactly the canonicalisation hazard the package claims to close: README.md:60 `- **Compact segments must be unpadded.** Padding a segment can decode to identical bytes,` and README.md:28 ``MALFORMED` | wrong segment count, non-base64url segment`. An intercepted token can be re-spelled (`-`→`+`) and still verify, defeating exact-string blocklists and string-keyed replay dedup.
+- HIGH src/sec_portfolio/authbroker/__main__.py:163 — `if args.revocations is not None:` — `revoke --jti X` without `--revocations` calls `broker.revoke(X)` on an in-process set, skips `_save_revocations`, and falls through to `return EXIT_OK`. The process exits immediately, so the revocation has zero lifetime: the operator gets success (exit 0) for a revocation that is discarded, and the next `verify` accepts the token. A security control that reports success while doing nothing is a fail-open, and it contradicts the README's "`revoke` records the `jti` in `--revocations` ... so a later `verify` in a different process sees the revocation" without warning that omitting the flag makes `revoke` a no-op.
 
-- MEDIUM src/sec_portfolio/authbroker/__main__.py:61 — `if not file.exists(): return set()` — a missing revocations file silently yields an empty revocation set, so every previously revoked jti verifies again, with exit code 0. Fail-open on the revocation control: a mistyped path or deleted file disables revocation without a word.
+- MEDIUM src/sec_portfolio/authbroker/__main__.py:85 — `staging = target.with_name(f"{target.name}.tmp")` — `os.replace` buys crash atomicity but not isolation. Both concurrent revokes read the same list, each adds its own `jti`, and the last writer installs its snapshot, dropping the other's revocation; the staging path is a fixed `*.tmp` name shared by every writer, so two runs can also interleave into one truncated file before either renames. The result is either a lost revocation (revoked credential verifies again) or a corrupt file that makes the next `verify` exit 2. CHANGELOG lists "two concurrent `revoke` runs overwrote each other" under Fixed; `os.replace` does not fix that, only the truncation half. Needs a lock or a unique staging name plus a re-read before write.
 
-- MEDIUM src/sec_portfolio/authbroker/__main__.py:70 — `Path(path).write_text(json.dumps(sorted(revoked)), encoding="utf-8")` — non-atomic whole-set rewrite with no locking. A crash mid-write truncates the file and loses all revocations; two concurrent `revoke` processes each overwrite the other's addition. Fail-open on revocation.
+- LOW src/sec_portfolio/authbroker/__main__.py:32 — `raw = Path(key_file).read_text(encoding="ascii").strip()` — the signing key file is read with no permission check or warning, so a group/world-readable key is accepted silently. The key is the entire trust anchor for every token this broker mints.
 
-- LOW src/sec_portfolio/authbroker/__main__.py:112 — `verify.add_argument("--token", required=True)` — a bearer credential passed as a process argument is visible in `ps`/`/proc/<pid>/cmdline` and shell history for the token's lifetime.
+Scope notes (not findings):
 
-- LOW src/sec_portfolio/authbroker/tokens.py:171 — `expected = _mac(f"{head_segment}.{body_segment}", signing_key)` — the body segment is HMAC'd (tokens.py:124 `.encode("ascii")`) before `b64url_decode` validates it, so a non-ASCII body raises an uncaught UnicodeEncodeError (a ValueError) instead of MALFORMED. It fails closed, but it is an unhandled crash path outside the closed error-code set.
-
-- LOW src/sec_portfolio/authbroker/tokens.py:167 — `if algorithm != ALGORITHM:` — only `alg` is validated. A `crit` header or unknown critical extension members are silently ignored, where RFC 8725 §3.1 requires rejecting unsupported `crit`.
-
-- LOW src/sec_portfolio/authbroker/broker.py:144 — `self._revoked.add(jti)` — arbitrary, unvalidated jti values accumulate in an unbounded set; a caller able to reach `revoke` can grow broker memory without limit.
-
-- LOW src/sec_portfolio/authbroker/broker.py:120 — `if payload["exp"] - payload["iat"] > MAX_TTL_SECONDS:` — no check that `iat` is not in the future (and no skew allowance), so a signed token with a future `iat` and `iat+300` expiry passes both the cap and the expiry check. Requires the signing key, so advisory only.
-
-SCOPE NOTE: the diff is complete for the six target files plus the docs — nothing is truncated mid-file. `docs/research/s07-auth-broker.md`, referenced at README.md:9, sits outside the diff and was not reviewed. Test fixture key `KEY=b"s07-...32]` is synthetic and committed per AGENTS.md rule 6 — not a hardcoded secret finding. No pickle/yaml, no shell/SQL/template/prompt construction, and HMAC comparison is constant-time with `alg` pinned before verification — those controls are correct.
+- tests/test_auth_broker.py is truncated mid-file in the supplied diff (cut at the `forge(...)` helper). Judged only the visible portion; the 59 claimed cases are not verifiable from what was provided.
+- `issue` trusting the caller's `client_id` with no client secret is a real limitation, but the package README and CHANGELOG now state it explicitly ("Does not authenticate the client", CLI limitation included). Code and documentation agree, so this is a disclosed design boundary, not a false security claim.
+- `--token` on the command line being visible in `ps`/shell history is disclosed in the README CLI section; recorded as accepted, not a finding.
+- `KEY=b"s07-...32]` in the test module is a synthetic fixture, consistent with the repo rule that fixtures are synthetic and committed.
+- Library core is clean on the points I could quote: `alg` pinned before signature with `crit` rejected, HMAC via `hmac.compare_digest`, every segment canonicalised before `_mac` (closing the `UnicodeEncodeError` escape), duplicate JSON members rejected, `bool` rejected for `iat`/`exp`, `exp - now` bounded so a future `iat` cannot extend effective lifetime, no pickle/yaml, no hardcoded key outside the test fixture.
 
 VERDICT: FAIL
 
-session_id: local-5239781fd367ff9dd76370b135c078a91ffac51acc9aaa58ae65b2e73b2c3f9f
+session_id: local-1d61e91e9e513b130b3c82f94a81454a5184a3d44f1e86a2045d61933a7bff1c
 
 
 Verdict FAIL: explicit VERDICT: FAIL (the security model found a CRITICAL/HIGH risk; read the findings, not this label)
