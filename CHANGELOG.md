@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased — s04-mcp-guard (security-round remediation)
+
+### Fixed
+
+- `enum` membership was decided with Python equality, so `True in [1]` and `False in [0]`
+  held and a boolean argument satisfied an integer `enum` (and an integer satisfied a
+  boolean `enum`) even though `_matches_type` already treats booleans and integers as
+  disjoint. Membership now uses an explicit boolean guard: a boolean only matches a boolean
+  enum member. Legitimate matches (`1` in `[1, 2]`, `true` in `[true]`, `"a"` in `["a"]`)
+  are unchanged. Denied as `SCHEMA_INVALID` with exactly one audit record.
+- Tests: eight new cases (four bool/integer confusions denied, four typed matches allowed).
+  `pytest -q tests/test_mcp_guard.py` is green (76 tests).
+
+### Verified (security report scope note)
+
+- The HIGH (decode-then-strip) and MEDIUM (relative `file:` remainder) findings in
+  `docs/security/s04-mcp-guard.md` were already closed by `30cb38c`; the report predates it.
+- The report's "unverifiable" claims were re-checked against the tree: `_deny`/`_audit` write
+  one record per handled request, the audit open is `O_APPEND | O_NOFOLLOW` + `fchmod(0600)`,
+  `_pydantic_detail` echoes only `loc` and `msg` (never `input_value`), and `handle` denies
+  embedded-NUL / recursion-limit input instead of raising.
+
 ## Unreleased — s04-mcp-guard (validator remediation)
 
 ### Fixed

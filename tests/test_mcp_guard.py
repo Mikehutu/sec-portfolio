@@ -129,6 +129,54 @@ def test_schema_wrong_type_denied(tmp_path):
     assert reason_of(response) == "SCHEMA_INVALID"
 
 
+def enum_only_tool(enum):
+    """A tool whose argument schema constrains only by ``enum`` (no ``type``)."""
+    return {
+        "name": "fs.read",
+        "description": "Read a file.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"mode": {"enum": enum}},
+            "required": ["mode"],
+            "additionalProperties": False,
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    ("enum", "value"),
+    [
+        ([1], True),  # Python says True == 1; JSON says boolean != integer
+        ([0], False),
+        ([True], 1),
+        ([False], 0),
+    ],
+)
+def test_schema_enum_rejects_bool_integer_confusion(tmp_path, enum, value):
+    """JSON types are disjoint: a boolean must not satisfy an integer enum."""
+    tool = enum_only_tool(enum)
+    guard, audit = make_guard(tmp_path, tools=[tool], pinned={"fs.read": canonical_tool_hash(tool)})
+    response = guard.handle(call("fs.read", {"mode": value}), "agent-a")
+    assert reason_of(response) == "SCHEMA_INVALID"
+    log = records(audit)
+    assert len(log) == 1
+    assert log[0]["decision"] == "DENY"
+    assert log[0]["reason"] == "SCHEMA_INVALID"
+
+
+@pytest.mark.parametrize(
+    ("enum", "value"),
+    [([1, 2], 1), ([True], True), ([0], 0), (["a"], "a")],
+)
+def test_schema_enum_accepts_matching_typed_value(tmp_path, enum, value):
+    """Type-strict enum membership must not reject legitimate matches."""
+    tool = enum_only_tool(enum)
+    guard, audit = make_guard(tmp_path, tools=[tool], pinned={"fs.read": canonical_tool_hash(tool)})
+    response = guard.handle(call("fs.read", {"mode": value}), "agent-a")
+    assert "error" not in response
+    assert records(audit)[0]["decision"] == "ALLOW"
+
+
 def test_schema_extra_param_key_denied(tmp_path):
     guard, audit = make_guard(tmp_path)
     request = call("fs.read", {"path": "notes.txt"})

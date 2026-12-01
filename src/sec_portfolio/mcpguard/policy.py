@@ -295,6 +295,23 @@ def check_escalation(policy: Policy, tool_name: str, arguments: Mapping[str, Any
                 )
 
 
+def _enum_contains(enum: list[Any], value: Any) -> bool:
+    """JSON Schema ``enum`` membership with JSON's type discipline.
+
+    Python conflates ``True == 1`` and ``False == 0``; JSON does not. A boolean
+    must only match a boolean enum member and an integer only a number member,
+    otherwise ``enum: [1]`` would accept ``true`` and the schema check would
+    contradict :func:`_matches_type`.
+    """
+    for candidate in enum:
+        if isinstance(candidate, bool) or isinstance(value, bool):
+            if candidate is value:
+                return True
+        elif candidate == value:
+            return True
+    return False
+
+
 def _matches_type(expected: Any, value: Any) -> bool:
     if expected == "string":
         return isinstance(value, str)
@@ -347,7 +364,7 @@ def _validate(schema: Any, value: Any, path: str) -> None:
             )
 
     enum = schema.get("enum")
-    if isinstance(enum, list) and value not in enum:
+    if isinstance(enum, list) and not _enum_contains(enum, value):
         raise PolicyDenied(ReasonCode.SCHEMA_INVALID, f"{path}: {value!r} is not in the enum")
 
     if isinstance(value, Mapping):

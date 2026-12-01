@@ -281,3 +281,28 @@
 - [x] Plan validated
 - [x] `pytest -q tests/test_mcp_guard.py` exits 0
 - [ ] Merged to main
+
+### Module: `s04-mcp-guard` (security-round remediation)
+
+- [x] Read docs/plans/s04-mcp-guard.md
+- [x] Confirm target files:
+      src/sec_portfolio/mcpguard/__init__.py,
+      src/sec_portfolio/mcpguard/README.md,
+      src/sec_portfolio/mcpguard/__main__.py,
+      src/sec_portfolio/mcpguard/policy.py,
+      src/sec_portfolio/mcpguard/proxy.py,
+      tests/test_mcp_guard.py,
+      tests/fixtures/mcp/
+- [x] Implementation: `enum` membership uses JSON type discipline (boolean guard), so
+      `True in [1]` / `False in [0]` no longer satisfy an integer enum and `1` / `0` no
+      longer satisfy a boolean enum; `_matches_type` and `enum` now agree
+- [x] Verified: HIGH (decode-then-strip) and MEDIUM (relative `file:` remainder) findings
+      were closed by `30cb38c`; audit one-record-per-request, `O_APPEND|O_NOFOLLOW`+`0600`,
+      no `input_value` reflection, and NUL/recursion handling all confirmed in the tree
+- [x] Tests: four bool/integer confusions denied `SCHEMA_INVALID` with exactly one record;
+      four typed matches still allowed
+
+**Module Checkpoint:**
+- [x] Plan validated
+- [x] `pytest -q tests/test_mcp_guard.py` exits 0
+- [ ] Merged to main

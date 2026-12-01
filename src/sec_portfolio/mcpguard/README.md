@@ -68,7 +68,10 @@ The declared `inputSchema` is validated against a deliberately small JSON Schema
 `type`, `enum`, `properties`, `required`, `additionalProperties`, `items`. Undeclared
 argument keys are rejected unless the schema says `additionalProperties: true` or gives a
 subschema — the default is fail-closed. A tool that declares no `inputSchema` accepts only
-empty arguments. Unknown `type` keywords are not enforced; that is a declared limitation.
+empty arguments. `enum` membership follows JSON's type discipline rather than Python's:
+because Python treats `True == 1`, membership is checked with an explicit boolean guard, so
+`enum: [1]` rejects `true` and `enum: [true]` rejects `1`. Unknown `type` keywords are not
+enforced; that is a declared limitation.
 
 ## Audit record
 
