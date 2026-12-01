@@ -114,6 +114,18 @@ def _save_revocations(path: str, revoked: set[str]) -> None:
         raise
 
 
+def _lock_path(path: str) -> str:
+    """The mutex path for a revocation file, derived from its *resolved* path.
+
+    Keying the lock on the literal string gave two spellings of one file
+    (``r.json`` vs ``../dir/r.json``, a symlink alias) two different lock files,
+    so their read-modify-write pairs could still interleave and drop a
+    revocation. Resolving first makes the lock identity track the target, not the
+    spelling.
+    """
+    return str(Path(path).resolve()) + ".lock"
+
+
 def _revoke_in_file(path: str, jti: str) -> None:
     """Add ``jti`` to the shared revocation file under an exclusive lock.
 
@@ -121,13 +133,19 @@ def _revoke_in_file(path: str, jti: str) -> None:
     processes each read the same list and the last writer installs its snapshot.
     The lock serialises the pair; the unique staging name prevents two writers
     from interleaving into one temp file.
+
+    The target is resolved once and used for the lock, the read and the write.
+    Writing to the literal path would replace a symlink alias with a regular file
+    and leave the real revocation list untouched, so the revocation would be
+    recorded nowhere the verifier looks.
     """
-    lock_path = Path(path + ".lock")
+    target = str(Path(path).resolve())
+    lock_path = Path(_lock_path(target))
     with open(lock_path, "a", encoding="utf-8") as lock_handle:
         fcntl.flock(lock_handle, fcntl.LOCK_EX)
-        revoked = _load_revocations(path, allow_missing=True)
+        revoked = _load_revocations(target, allow_missing=True)
         revoked.add(jti)
-        _save_revocations(path, revoked)
+        _save_revocations(target, revoked)
         fcntl.flock(lock_handle, fcntl.LOCK_UN)
 
 
@@ -222,7 +240,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     except TokenError as exc:
         print(str(exc), file=sys.stderr)
         return EXIT_TOKEN_ERROR
-    except OSError as exc:
+    except (OSError, ValueError) as exc:
+        # `revoke` parses the shared list inside the dispatch block, so a
+        # malformed or unreadable revocation file raises ValueError/OSError
+        # *here*, not in the config block above. It is a configuration fault,
+        # not a rejected token: exit 2, with no traceback.
         print(f"config error: {exc}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
 

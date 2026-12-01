@@ -388,3 +388,30 @@
 - [x] Plan validated
 - [x] `pytest -q tests/test_auth_broker.py` exits 0
 - [ ] Merged to main
+
+### Module: `s07-auth-broker` (security-round remediation, third pass)
+
+- [x] Read docs/plans/s07-auth-broker.md and docs/security/s07-auth-broker.md
+- [x] Confirm target files:
+      src/sec_portfolio/authbroker/__init__.py,
+      src/sec_portfolio/authbroker/README.md,
+      src/sec_portfolio/authbroker/__main__.py,
+      src/sec_portfolio/authbroker/tokens.py,
+      src/sec_portfolio/authbroker/broker.py,
+      tests/test_auth_broker.py
+- [x] Implementation: the `revoke` mutex path is derived from the resolved revocation path
+      (`_lock_path`), so two spellings of one file contend on a single lock instead of
+      taking one each and losing an update; the resolved target is also used for the read and
+      the write, so a revoke through a symlink alias updates the real list instead of
+      replacing the link
+- [x] Implementation: `ValueError` from the revoke read-modify-write is handled as a config
+      error (exit 2, no traceback) instead of escaping as a rejected token (exit 1)
+- [x] Tests: lock identity is spelling-independent and resolves to `<file>.lock`; a symlink
+      alias revoke lands in the real file and leaves the link intact; `revoke` on a malformed
+      revocation file exits 2 with "config error"; 67 cases in
+      `tests/test_auth_broker.py`
+
+**Module Checkpoint:**
+- [x] Plan validated
+- [x] `pytest -q tests/test_auth_broker.py` exits 0
+- [ ] Merged to main

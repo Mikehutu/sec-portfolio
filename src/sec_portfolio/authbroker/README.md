@@ -140,12 +140,30 @@ revocation that would be discarded when the process exits, so reporting success 
 lie. `verify` also requires the file to exist: a missing file is a config error (exit 2).
 `revoke` creates the file when it is absent.
 
-`revoke` is a read-modify-write under an exclusive `fcntl.flock` on `<file>.lock`, and
-installs the result with `os.replace` from a uniquely named `mkstemp` staging file. The lock
-serialises concurrent writers, so two `revoke` runs revoking different `jti` values both
-survive instead of the last writer installing its snapshot and dropping the other's
-revocation; the unique staging name keeps two writers from interleaving into one temp file;
-and `os.replace` keeps a crash mid-write from truncating the live list.
+`revoke` is a read-modify-write under an exclusive `fcntl.flock` on `<resolved file>.lock`,
+and installs the result with `os.replace` from a uniquely named `mkstemp` staging file. The
+target is resolved once and used for the lock, the read and the write, so two spellings of
+one file (`r.json` vs `../dir/r.json`, a symlink alias) share a single lock instead of each
+taking its own and losing the other's revocation — and a revoke through a symlink alias
+updates the real list rather than replacing the link with a regular file. The lock serialises
+concurrent writers, so two `revoke` runs revoking different `jti` values both survive instead
+of the last writer installing its snapshot and dropping the other's revocation; the unique
+staging name keeps two writers from interleaving into one temp file; and `os.replace` keeps a
+crash mid-write from truncating the live list.
+
+Path resolution canonicalises `..` segments and symlinks. It cannot recognise two hard links
+or two bind-mounted names for one file as the same file; hard links are unsupported anyway
+because `os.replace` breaks the link on the first revoke, and a bind-mounted directory exposes
+the same directory entries, so same-named revocation files under two mount paths already
+share their lock file.
+
+A revocation file that exists but does not parse (or cannot be read) is a config error for
+both `verify` and `revoke` (exit 2, no traceback). `revoke` parses the shared list inside the
+dispatch path rather than while loading the broker, so that failure is reported as the
+configuration fault it is instead of surfacing as a rejected token (exit 1). Pinned by
+`test_revoke_lock_identity_is_spelling_independent`,
+`test_revoke_through_symlink_alias_updates_the_real_file` and
+`test_cli_revoke_on_malformed_revocations_file_is_a_config_error`.
 
 The CLI inherits the same limitation: `issue` mints a token for whatever `--client-id` it is
 given. Anyone who can run the CLI against the key can mint any registered client's token.

@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased — s07-auth-broker (security-round remediation, third pass)
+
+### Fixed
+
+- The `revoke` mutex was keyed on the literal `--revocations` string (`<path>.lock`), so two
+  spellings of one revocation file — `r.json` vs `../dir/r.json`, a symlink alias — acquired
+  different lock files and their read-modify-write pairs could still interleave, dropping a
+  revocation. The lock path is now derived from the resolved path (`_lock_path`), so lock
+  identity tracks the target rather than the spelling. Pinned by
+  `test_revoke_lock_identity_is_spelling_independent`.
+- Resolving only the lock was not enough: `revoke` still wrote to the literal path, so
+  `os.replace` turned a symlink alias into a regular file and left the real revocation list
+  empty — the revocation was recorded nowhere the verifier reads. The resolved target is now
+  used for the lock, the read and the write. Pinned by
+  `test_revoke_through_symlink_alias_updates_the_real_file`.
+- `revoke` against a revocation file that exists but does not parse raised `ValueError` from
+  inside the dispatch block, where only `TokenError` and `OSError` were caught, so the
+  process exited 1 ("rejected token") with a traceback instead of 2 ("config error"). The
+  dispatch handler now treats `ValueError` as a configuration fault, matching the documented
+  exit-code contract. Pinned by
+  `test_cli_revoke_on_malformed_revocations_file_is_a_config_error`.
+
+### Verified
+
+- `pytest -q tests/test_auth_broker.py`: 67 cases green. `ruff check` and
+  `ruff format --check` clean on the changed files.
+
 ## Unreleased — s07-auth-broker (security-round remediation, second pass)
 
 ### Fixed

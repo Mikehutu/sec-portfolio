@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import json
 import threading
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -881,3 +882,68 @@ def test_cli_does_not_warn_when_key_file_is_owner_only(tmp_path, capsys) -> None
 
     assert rc == 0
     assert "warning" not in capsys.readouterr().err.lower()
+
+
+def test_revoke_lock_identity_is_spelling_independent(tmp_path) -> None:
+    from sec_portfolio.authbroker.__main__ import _lock_path
+
+    real = tmp_path / "revoked.json"
+    real.write_text("[]", encoding="utf-8")
+    (tmp_path / "sub").mkdir()
+
+    # Two spellings of one revocation file. Keying the mutex on the literal
+    # string gave each spelling its own lock file, so two `revoke` writers that
+    # reached the same file through different names could still lose an update.
+    # The lock must be derived from the resolved path instead.
+    spelled = str(tmp_path / "sub" / ".." / "revoked.json")
+    assert spelled != str(real)
+
+    assert _lock_path(spelled) == _lock_path(str(real))
+    assert _lock_path(spelled) == str(tmp_path / "revoked.json.lock")
+    assert Path(_lock_path(spelled)).is_absolute()
+
+
+def test_revoke_through_symlink_alias_updates_the_real_file(tmp_path) -> None:
+    real = tmp_path / "revoked.json"
+    real.write_text("[]", encoding="utf-8")
+    alias = tmp_path / "alias.json"
+    alias.symlink_to(real)
+
+    # Resolving only the lock path is not enough: the read-modify-write wrote to
+    # the literal path, so os.replace turned the symlink alias into a regular
+    # file and the real revocation list stayed empty. The verifier reads the real
+    # file, so the revocation was recorded nowhere.
+    _revoke_in_file(str(alias), "jti-via-alias")
+
+    assert json.loads(real.read_text(encoding="utf-8")) == ["jti-via-alias"]
+    assert alias.is_symlink()
+
+
+def test_cli_revoke_on_malformed_revocations_file_is_a_config_error(tmp_path, capsys) -> None:
+    clients = tmp_path / "clients.json"
+    clients.write_text(json.dumps({"reader": ["logs:read"]}), encoding="utf-8")
+    key = tmp_path / "key.hex"
+    key.write_text(KEY.hex(), encoding="utf-8")
+    revocations = tmp_path / "revoked.json"
+    revocations.write_text("{not a json list", encoding="utf-8")
+
+    base = [
+        "--clients",
+        str(clients),
+        "--key-file",
+        str(key),
+        "--audience",
+        "aud-sec-portfolio",
+        "--issuer",
+        "iss-sec-portfolio",
+        "--revocations",
+        str(revocations),
+    ]
+
+    # The read-modify-write parses the shared list, and a malformed file raises
+    # ValueError from inside the dispatch block. Only TokenError and OSError were
+    # caught there, so the ValueError escaped as a traceback and `revoke` exited
+    # 1 ("rejected token") instead of 2 ("config error"). Fails closed, but it
+    # breaks the documented exit-code contract.
+    assert cli_main([*base, "revoke", "--jti", "abc"]) == 2
+    assert "config error" in capsys.readouterr().err
