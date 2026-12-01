@@ -203,6 +203,12 @@ def _outside_workspace(root: Path, value: str) -> bool:
     text = value.strip()
     if not text:
         return False
+    # A tool may percent-decode its argument before interpreting it, so scheme
+    # classification must run on the string the tool would act on, not on the
+    # literal escapes. Decoding first closes the `%66ile:///etc/passwd` gap where
+    # the encoded spelling dodged the scheme check and then normalised to a
+    # relative path under the workspace root.
+    text = _decode_percent(text)
     if _DRIVE_PATH_RE.match(text):
         return True  # a Windows absolute path is outside a POSIX workspace root
     scheme = _SCHEME_RE.match(text)
@@ -224,7 +230,7 @@ def _outside_workspace(root: Path, value: str) -> bool:
     # A tool may percent-decode its argument and may treat ``\`` as a path
     # separator, so both spellings are normalised before the containment check:
     # an encoded or backslash traversal names the same escaping path.
-    path = _decode_percent(path).replace("\\", "/")
+    path = path.replace("\\", "/")
     if scheme is None and not (path.startswith(("/", "~", ".")) or "/" in path):
         return False  # a bare token such as "notes.txt" is not a path expression
     if _DRIVE_PATH_RE.match(path.lstrip("/")):

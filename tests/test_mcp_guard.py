@@ -160,6 +160,23 @@ def test_escalation_absolute_path_outside_workspace_denied(tmp_path):
     assert len(records(audit)) == 1
 
 
+def test_escalation_percent_encoded_file_scheme_denied(tmp_path):
+    """A percent-encoded scheme must not dodge the scheme check.
+
+    `%66ile:///etc/passwd` decodes to a file: URI after the guard has already
+    classified it as a bare token, so decoding must happen before classification.
+    """
+    guard, audit = make_guard(tmp_path)
+    for value in (
+        "%66ile:///etc/passwd",
+        "%66ile:/etc/passwd",
+        "%66ile://localhost/etc/shadow",
+    ):
+        response = guard.handle(call("fs.read", {"path": value}), "agent-a")
+        assert reason_of(response) == "PRIV_ESCALATION", value
+    assert len(records(audit)) == 3
+
+
 def test_escalation_shell_name_in_arguments_denied(tmp_path):
     guard, audit = make_guard(tmp_path)
     response = guard.handle(call("fs.read", {"path": "bash"}), "agent-a")
