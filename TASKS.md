@@ -358,3 +358,33 @@
 - [ ] Plan validated
 - [x] `pytest -q tests/test_auth_broker.py` exits 0
 - [ ] Merged to main
+
+### Module: `s07-auth-broker` (security-round remediation, second pass)
+
+- [x] Read docs/plans/s07-auth-broker.md and docs/security/s07-auth-broker.md
+- [x] Confirm target files:
+      src/sec_portfolio/authbroker/__init__.py,
+      src/sec_portfolio/authbroker/README.md,
+      src/sec_portfolio/authbroker/__main__.py,
+      src/sec_portfolio/authbroker/tokens.py,
+      src/sec_portfolio/authbroker/broker.py,
+      tests/test_auth_broker.py
+- [x] Implementation: omitting `--revocations` is a config error (exit 2) for both `verify`
+      and `revoke`, so a revocation can no longer be silently discarded or fail open; the
+      guard runs before dispatch and no longer depends on `assert` (which `python -O` strips)
+- [x] Implementation: concurrent `revoke` writers are serialised by an exclusive
+      `fcntl.flock` on `<file>.lock` with a unique `mkstemp` staging file, so distinct
+      revocations all survive; the earlier `os.replace`-only claim covered truncation, not
+      the lost update
+- [x] Implementation: a group/world-readable signing-key file now warns with its mode and
+      suggests `chmod 600`, instead of being accepted silently
+- [x] Tests: two concurrent revoke writers lose no `jti`; a 0644 key warns and a 0600 key
+      does not; the omitted-flag paths are already pinned by
+      `test_cli_verify_without_revocations_flag_is_a_config_error` and
+      `test_cli_revoke_without_revocations_flag_is_a_config_error`; 64 cases in
+      `tests/test_auth_broker.py`
+
+**Module Checkpoint:**
+- [x] Plan validated
+- [x] `pytest -q tests/test_auth_broker.py` exits 0
+- [ ] Merged to main

@@ -10,8 +10,10 @@ client and for running the broker behind that authenticated boundary; see
 "Does not authenticate the client" in ``README.md``.
 
 The signing key is supplied by the caller (or the CLI environment); nothing in this
-package hardcodes a key. This is a software reference implementation, not an
-attested workload-identity system — see SPIFFE/SPIRE for that.
+package hardcodes a key. The CLI's ``verify`` and ``revoke`` require ``--revocations``:
+an omitted flag is a config error, never an empty revocation set, because treating it as
+empty would silently re-enable every revoked ``jti``. This is a software reference
+implementation, not an attested workload-identity system — see SPIFFE/SPIRE for that.
 """
 
 from __future__ import annotations

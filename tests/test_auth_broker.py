@@ -6,11 +6,13 @@ import base64
 import hashlib
 import hmac
 import json
+import threading
 from typing import Any
 
 import pytest
 
 from sec_portfolio.authbroker import CODES, Broker, Claims, TokenError
+from sec_portfolio.authbroker.__main__ import _revoke_in_file
 from sec_portfolio.authbroker.__main__ import main as cli_main
 
 KEY = b"s07-test-signing-key-abcdefghijklmnop"[:32]
@@ -785,3 +787,97 @@ def test_cli_revoke_leaves_no_partial_file(tmp_path, capsys) -> None:
     # The set is rewritten through a sibling temp file and os.replace, so a crash
     # mid-write cannot truncate the live revocation list.
     assert [p.name for p in tmp_path.iterdir() if p.suffix == ".tmp"] == []
+
+
+def test_concurrent_revokes_do_not_lose_an_update(tmp_path) -> None:
+    path = tmp_path / "revoked.json"
+    path.write_text("[]", encoding="utf-8")
+    jtis = [f"jti-{index:02d}" for index in range(20)]
+
+    # Two writers, each revoking its own batch. A read-modify-write without a lock
+    # lets both read the same list and the last writer install its snapshot, so a
+    # revocation is silently dropped and that credential verifies again. The lock
+    # serialises the pair, so every jti must survive.
+    barrier = threading.Barrier(2)
+    errors: list[Exception] = []
+
+    def worker(batch: list[str]) -> None:
+        barrier.wait(timeout=5)
+        try:
+            for jti in batch:
+                _revoke_in_file(str(path), jti)
+        except Exception as exc:  # surfaced below; never swallowed
+            errors.append(exc)
+
+    threads = [
+        threading.Thread(target=worker, args=(jtis[:10],)),
+        threading.Thread(target=worker, args=(jtis[10:],)),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=30)
+
+    assert not any(thread.is_alive() for thread in threads), "revoke writer deadlocked"
+    assert errors == []
+    assert sorted(json.loads(path.read_text(encoding="utf-8"))) == sorted(jtis)
+
+
+def test_cli_warns_when_key_file_is_group_or_world_readable(tmp_path, capsys) -> None:
+    clients = tmp_path / "clients.json"
+    clients.write_text(json.dumps({"reader": ["logs:read"]}), encoding="utf-8")
+    key = tmp_path / "key.hex"
+    key.write_text(KEY.hex(), encoding="utf-8")
+    key.chmod(0o644)  # group/other readable: the signing key is the trust anchor
+
+    rc = cli_main(
+        [
+            "--clients",
+            str(clients),
+            "--key-file",
+            str(key),
+            "--audience",
+            "a",
+            "--issuer",
+            "i",
+            "issue",
+            "--client-id",
+            "reader",
+            "--scope",
+            "logs:read",
+        ]
+    )
+
+    assert rc == 0
+    err = capsys.readouterr().err
+    assert "warning" in err.lower()
+    assert "chmod 600" in err
+
+
+def test_cli_does_not_warn_when_key_file_is_owner_only(tmp_path, capsys) -> None:
+    clients = tmp_path / "clients.json"
+    clients.write_text(json.dumps({"reader": ["logs:read"]}), encoding="utf-8")
+    key = tmp_path / "key.hex"
+    key.write_text(KEY.hex(), encoding="utf-8")
+    key.chmod(0o600)
+
+    rc = cli_main(
+        [
+            "--clients",
+            str(clients),
+            "--key-file",
+            str(key),
+            "--audience",
+            "a",
+            "--issuer",
+            "i",
+            "issue",
+            "--client-id",
+            "reader",
+            "--scope",
+            "logs:read",
+        ]
+    )
+
+    assert rc == 0
+    assert "warning" not in capsys.readouterr().err.lower()

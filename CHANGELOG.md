@@ -1,5 +1,42 @@
 # Changelog
 
+## Unreleased — s07-auth-broker (security-round remediation, second pass)
+
+### Fixed
+
+- The CLI failed open when `--revocations` was omitted rather than pointing at a missing
+  file: `_load_revocations(None)` returned an empty set, so `verify` accepted a token whose
+  `jti` an earlier `revoke --revocations r.json` had persisted. Omitting the flag is now a
+  config error (exit 2) for `verify`, matching the missing-file behaviour. Pinned by
+  `test_cli_verify_without_revocations_flag_is_a_config_error`.
+- `revoke --jti X` without `--revocations` called `broker.revoke` on an in-process set,
+  skipped persistence and returned exit 0 — success reported for a revocation that was
+  discarded when the process exited. It is now a config error (exit 2). Pinned by
+  `test_cli_revoke_without_revocations_flag_is_a_config_error`.
+- Concurrent `revoke` runs could lose a revocation: each read the same list and the last
+  writer installed its snapshot, dropping the other's. The read-modify-write now runs under
+  an exclusive `fcntl.flock` on `<file>.lock` with a unique `mkstemp` staging name, so
+  distinct revocations all survive. Pinned by
+  `test_concurrent_revokes_do_not_lose_an_update`. This corrects the earlier claim that
+  `os.replace` alone fixed concurrent writers: it fixed truncation, not the lost update.
+- A group/world-readable signing-key file was accepted silently, although the key is the
+  trust anchor for every token the broker mints. The CLI now warns with the file mode and
+  suggests `chmod 600`, and keeps running so a mount whose mode cannot be changed still
+  works. Pinned by `test_cli_warns_when_key_file_is_group_or_world_readable` and
+  `test_cli_does_not_warn_when_key_file_is_owner_only`.
+
+### Changed
+
+- The `revoke` branch no longer relies on `assert` for its non-None path check: the guard
+  runs before dispatch, so it still fails closed under `python -O` instead of vanishing.
+- The CLI no longer loads the revocation list into the broker before `revoke`; the
+  read-modify-write under the lock is the single source of truth.
+
+### Verified
+
+- `pytest -q tests/test_auth_broker.py`: 64 cases green. `ruff check` and
+  `ruff format --check` clean on the changed files.
+
 ## Unreleased — s07-auth-broker (security-round remediation)
 
 ### Fixed

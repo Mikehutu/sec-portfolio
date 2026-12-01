@@ -53,6 +53,13 @@ with anything else raises `ValueError`.
   `UnicodeEncodeError`.
 - `revoke` is idempotent and an unknown `jti` is not an error, so revocation does not leak
   whether a token existed (RFC 7009).
+- The CLI fails closed on revocation: `--revocations` is required for both `verify` and
+  `revoke`, and concurrent `revoke` writers are serialised by an exclusive lock, so no
+  revocation is silently lost. A group/world-readable key file is warned about, not ignored.
+  Pinned by `test_cli_verify_without_revocations_flag_is_a_config_error`,
+  `test_cli_revoke_without_revocations_flag_is_a_config_error`,
+  `test_concurrent_revokes_do_not_lose_an_update` and
+  `test_cli_warns_when_key_file_is_group_or_world_readable`.
 - The clock is injectable (`now`), so expiry is deterministic in tests. Default is
   `time.time`.
 - The signing key is caller-supplied and never hardcoded; the constructor refuses anything
@@ -117,17 +124,28 @@ python -m sec_portfolio.authbroker \
 
 `clients.json` maps client ids to scope lists, e.g. `{"worker": ["logs:read"]}`. The key
 file holds the hex signing key; without `--key-file` the key is read from
-`AUTHBROKER_SIGNING_KEY`. Generate one with `openssl rand -hex 32`.
+`AUTHBROKER_SIGNING_KEY`. Generate one with `openssl rand -hex 32`. If the key file is
+readable by group or others, the CLI prints a warning naming the mode and suggesting
+`chmod 600`; it still runs, because refusing would break a mount whose mode the operator
+cannot change, but silence would hide a real exposure of the trust anchor.
 
 Subcommands: `issue` prints the token; `verify` prints the claims as JSON, or the code to
 stderr; `revoke` records the `jti` in `--revocations` (a JSON list) so a later `verify` in
 a different process sees the revocation. Exit codes: 0 ok, 1 rejected token, 2 config error.
 
-`verify` requires the `--revocations` file to exist: a missing file is a config error
-(exit 2), not an empty revocation set, because silently treating it as empty would re-enable
-every revoked `jti` after a typo or a deleted file. `revoke` creates the file when it is
-absent and replaces it atomically (sibling temp file plus `os.replace`), so a crash mid-write
-leaves the previous list intact rather than truncating it.
+`--revocations` is **required** for `verify` and `revoke`; omitting it is a config error
+(exit 2), never an empty revocation set. For `verify` that is the fail-open that would
+re-enable every revoked `jti` after a typo or a deleted flag; for `revoke` it is a
+revocation that would be discarded when the process exits, so reporting success would be a
+lie. `verify` also requires the file to exist: a missing file is a config error (exit 2).
+`revoke` creates the file when it is absent.
+
+`revoke` is a read-modify-write under an exclusive `fcntl.flock` on `<file>.lock`, and
+installs the result with `os.replace` from a uniquely named `mkstemp` staging file. The lock
+serialises concurrent writers, so two `revoke` runs revoking different `jti` values both
+survive instead of the last writer installing its snapshot and dropping the other's
+revocation; the unique staging name keeps two writers from interleaving into one temp file;
+and `os.replace` keeps a crash mid-write from truncating the live list.
 
 The CLI inherits the same limitation: `issue` mints a token for whatever `--client-id` it is
 given. Anyone who can run the CLI against the key can mint any registered client's token.

@@ -17,7 +17,7 @@ import sys
 import tempfile
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from .broker import MAX_TTL_SECONDS, Broker
 from .tokens import Claims, TokenError
@@ -31,7 +31,23 @@ EXIT_CONFIG_ERROR = 2
 
 def _load_signing_key(key_file: str | None) -> bytes:
     if key_file is not None:
-        raw = Path(key_file).read_text(encoding="ascii").strip()
+        file = Path(key_file)
+        # The key is the trust anchor for every token this broker mints. Warn rather
+        # than refuse when group or others can read it: refusing would break a mount
+        # whose mode the operator cannot change, but silence would hide a real
+        # exposure. The read below reports a missing file as a config error.
+        try:
+            mode = file.stat().st_mode
+        except OSError:
+            pass
+        else:
+            if mode & 0o077:
+                print(
+                    f"warning: signing key file {key_file!r} is accessible by group or "
+                    f"others (mode {mode & 0o777:03o}); chmod 600 it",
+                    file=sys.stderr,
+                )
+        raw = file.read_text(encoding="ascii").strip()
     else:
         raw = os.environ.get(KEY_ENV_VAR, "").strip()
     if not raw:
@@ -86,9 +102,7 @@ def _save_revocations(path: str, revoked: set[str]) -> None:
     the previous list intact.
     """
     target = Path(path)
-    fd, staging_name = tempfile.mkstemp(
-        dir=target.parent, prefix=f".{target.name}.", suffix=".tmp"
-    )
+    fd, staging_name = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(json.dumps(sorted(revoked)))
@@ -174,10 +188,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             audience=args.audience,
             issuer=args.issuer,
         )
+        revocations_path = args.revocations
+        if args.command in ("verify", "revoke") and revocations_path is None:
+            # Omitting the flag is not "no revocations": it would silently re-enable
+            # every revoked jti, and for `revoke` it would discard the revocation
+            # when the process exits. Both commands must name the shared file.
+            raise ValueError("--revocations is required for verify and revoke")
         revoked = (
-            set()
-            if args.command == "issue"
-            else _load_revocations(args.revocations, allow_missing=args.command == "revoke")
+            _load_revocations(revocations_path, allow_missing=False)
+            if args.command == "verify"
+            else set()
         )
     except (OSError, ValueError) as exc:
         print(f"config error: {exc}", file=sys.stderr)
@@ -194,10 +214,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps(_claims_dict(claims), sort_keys=True))
         else:
             # The in-process set dies with the process; only the shared file
-            # survives. Persist under a lock, and never report success for a
-            # revocation that was not written.
-            assert args.revocations is not None
-            _revoke_in_file(args.revocations, args.jti)
+            # survives. Persist under an exclusive lock, and never report success
+            # for a revocation that was not written. `revocations_path` is a str
+            # here: the check above rejects an omitted --revocations, so the
+            # `cast` is a type assertion, not a runtime guard that `-O` strips.
+            _revoke_in_file(cast(str, revocations_path), args.jti)
     except TokenError as exc:
         print(str(exc), file=sys.stderr)
         return EXIT_TOKEN_ERROR
