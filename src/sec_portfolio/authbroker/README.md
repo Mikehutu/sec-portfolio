@@ -62,6 +62,13 @@ with anything else raises `ValueError`.
   `test_padded_base64_segment_rejected`.
 - **Duplicate JSON members are rejected** rather than resolved by parser precedence.
   Pinned by `test_duplicate_claim_members_rejected`.
+- **Untrusted input fails with `TokenError`, never `TypeError`.** `issue` rejects a
+  non-string `client_id` and any non-string or unhashable requested scope with
+  `SCOPE_DENIED`; without that check an unhashable element would crash while the request
+  set is built. `verify`'s `required_scope` is route configuration rather than client
+  input, so a non-string entry raises `ValueError` as a caller bug. Pinned by
+  `test_unhashable_scope_at_issuance_denied`, `test_unhashable_client_id_denied` and
+  `test_non_string_required_scope_is_a_programming_error`.
 
 ## CLI
 

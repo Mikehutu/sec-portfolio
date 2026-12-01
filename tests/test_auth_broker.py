@@ -212,6 +212,43 @@ def test_least_privilege_is_not_widened_by_verification() -> None:
     assert exc.value.code == "SCOPE_DENIED"
 
 
+def test_non_string_scope_at_issuance_denied() -> None:
+    broker = make_broker()
+
+    with pytest.raises(TokenError) as exc:
+        broker.issue("reader", [123])  # type: ignore[list-item]
+    assert exc.value.code == "SCOPE_DENIED"
+
+
+def test_unhashable_scope_at_issuance_denied() -> None:
+    broker = make_broker()
+
+    # An unhashable scope would raise TypeError while building the request set;
+    # untrusted input must surface as a TokenError with a closed code, not a crash.
+    with pytest.raises(TokenError) as exc:
+        broker.issue("reader", [["logs:read"]])  # type: ignore[list-item]
+    assert exc.value.code == "SCOPE_DENIED"
+
+
+def test_unhashable_client_id_denied() -> None:
+    broker = make_broker()
+
+    with pytest.raises(TokenError) as exc:
+        broker.issue(["reader"], ["logs:read"])  # type: ignore[arg-type]
+    assert exc.value.code == "SCOPE_DENIED"
+
+
+def test_non_string_required_scope_is_a_programming_error() -> None:
+    broker = make_broker()
+    token = broker.issue("reader", ["logs:read"])
+
+    # required_scope comes from route configuration, not from the client; a bad
+    # value is a caller bug and must fail loudly rather than be reported as a
+    # token rejection.
+    with pytest.raises(ValueError):
+        broker.verify(token, [123])  # type: ignore[list-item]
+
+
 # ---------------------------------------------------------- AC5: ttl / alg
 
 

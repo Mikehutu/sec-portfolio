@@ -22,14 +22,18 @@
   and missing/mistyped claims are `MALFORMED`. The signing key is caller-supplied
   (constructor or `AUTHBROKER_SIGNING_KEY` / `--key-file` hex), never hardcoded, and the
   constructor refuses keys under 16 bytes.
+- Untrusted input cannot escape the closed code set: a non-string `client_id`, or a
+  non-string or unhashable requested scope, is `SCOPE_DENIED` at issuance instead of a
+  `TypeError` from set construction. A non-string `required_scope` at verification is a
+  caller bug (route configuration, not client input) and raises `ValueError`.
 - CLI: `python -m sec_portfolio.authbroker [--clients ...] [--key-file ...] [--audience
   ...] [--issuer ...] [--revocations ...] issue|verify|revoke`, exit `0` ok / `1` rejected
   token / `2` config error.
-- Tests: 43 cases in `tests/test_auth_broker.py` with a fixed clock and fixed key — valid,
+- Tests: 47 cases in `tests/test_auth_broker.py` with a fixed clock and fixed key — valid,
   expired (including at the exact expiry instant), revoked, scope denied at both ends,
   TTL cap, `alg: none` and `HS512` confusion, bad signature, tampered payload, wrong
-  audience, wrong issuer, malformed and padded tokens, duplicate members, closed code set,
-  and a CLI issue/verify/revoke round trip.
+  audience, wrong issuer, malformed and padded tokens, duplicate members, non-string and
+  unhashable issuance input, closed code set, and a CLI issue/verify/revoke round trip.
 
 ### Limits
 

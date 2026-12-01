@@ -74,6 +74,8 @@ class Broker:
         Raises ``SCOPE_DENIED`` for an unknown client or a scope outside its registry
         entry, and ``TTL_EXCEEDED`` for a lifetime outside ``1..MAX_TTL_SECONDS``.
         """
+        if not isinstance(client_id, str):
+            raise TokenError(SCOPE_DENIED, "client_id must be a string")
         allowed = self._clients.get(client_id)
         if allowed is None:
             raise TokenError(SCOPE_DENIED, f"unknown client {client_id!r}")
@@ -83,7 +85,13 @@ class Broker:
         if not 0 < ttl_seconds <= MAX_TTL_SECONDS:
             raise TokenError(TTL_EXCEEDED, f"ttl_seconds must be between 1 and {MAX_TTL_SECONDS}")
 
-        requested = frozenset(requested_scope)
+        # requested_scope is untrusted client input: validate it before building the
+        # set, otherwise an unhashable element escapes as TypeError instead of a
+        # TokenError and the closed-code contract leaks.
+        requested_items = list(requested_scope)
+        if any(not isinstance(item, str) for item in requested_items):
+            raise TokenError(SCOPE_DENIED, "requested scope must be a sequence of strings")
+        requested = frozenset(requested_items)
         denied = requested - allowed
         if denied:
             raise TokenError(
@@ -107,8 +115,13 @@ class Broker:
         """Verify signature, algorithm, audience, issuer, lifetime, revocation, scope.
 
         Raises ``TokenError`` with the matching code. There is no unsafe mode: every
-        check runs on every call.
+        check runs on every call. ``required_scope`` comes from route configuration,
+        so a non-string entry is a caller bug and raises ``ValueError``.
         """
+        required_items = list(required_scope)
+        if any(not isinstance(item, str) for item in required_items):
+            raise ValueError("required_scope must be a sequence of strings")
+
         payload = decode(token, self._signing_key)
 
         if payload["aud"] != self._audience:
@@ -125,7 +138,7 @@ class Broker:
             raise TokenError(REVOKED, "token has been revoked")
 
         granted = frozenset(payload["scope"])
-        missing = frozenset(required_scope) - granted
+        missing = frozenset(required_items) - granted
         if missing:
             raise TokenError(SCOPE_DENIED, f"token lacks scope {sorted(missing)}")
 
