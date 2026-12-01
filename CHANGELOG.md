@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased — s08-code-auditor
+
+### Added
+
+- `sec_portfolio.codeaudit`: an AST-based audit of AI-generated Python. Every import is
+  classified `stdlib`, `declared`, `allowlisted` or `hallucinated` (top-level module,
+  resolved through import aliases, relative imports skipped); a `HALLUCINATED-DEP` finding is
+  raised at the import line for anything not declared or allowlisted here. Declared and
+  allowlisted entries are normalised (extras, specifiers, case, `-`/`_`).
+- Dangerous-call rules on `ast.Call` nodes: `DANGEROUS-CALL` (`eval`, `exec`, `compile`,
+  `os.system`, `tempfile.mktemp`), `SHELL-TRUE` (`subprocess.*` with `shell=True`),
+  `UNSAFE-YAML` (`yaml.load`/`unsafe_load` without `SafeLoader`) and `PICKLE-LOAD`
+  (`pickle.loads`). Findings carry rule ID, severity, path and 1-based line.
+- `to_cyclonedx(report, tool_version)`: CycloneDX-shaped AI-SBOM with `bomFormat`,
+  `specVersion`, `metadata` and one component per declared/allowlisted import, each with
+  `scope` (`required`/`optional`) and a `sec-portfolio:origin` property.
+- CLI: `python -m sec_portfolio.codeaudit <file> [--declared ...] [--allowlist ...] [--json]
+  [--sbom]`, exit `0` clean / `1` findings / `2` unreadable file.
+- Tests: 31 cases in `tests/test_code_auditor.py` — one per rule, negative cases
+  (`yaml.load` with `SafeLoader`, `subprocess` without `shell=True`, `yaml.safe_load`), alias
+  resolution, normalisation, SBOM provenance and dedup, and CLI exit codes. Fixtures under
+  `tests/fixtures/audit/` are inert (parsed, never imported or executed).
+
+### Limits
+
+- Offline by design: no PyPI or advisory lookup, so `hallucinated` means "not declared or
+  allowlisted here", never "does not exist". Stated in the finding text and the package README.
+- A distribution name that differs from its import name (`PyYAML` → `yaml`) is not resolved;
+  the mismatch is documented and pinned by a test rather than silently special-cased.
+
 ## Unreleased — s04-mcp-guard (security-round remediation)
 
 ### Fixed

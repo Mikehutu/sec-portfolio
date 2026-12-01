@@ -43,8 +43,8 @@
 ### Module: `s08-code-auditor`
 
 
-- [ ] Read docs/plans/s08-code-auditor.md
-- [ ] Confirm target files:
+- [x] Read docs/plans/s08-code-auditor.md
+- [x] Confirm target files:
       src/sec_portfolio/codeaudit/__init__.py,
       src/sec_portfolio/codeaudit/README.md,
       src/sec_portfolio/codeaudit/__main__.py,
@@ -52,12 +52,12 @@
       src/sec_portfolio/codeaudit/sbom.py,
       tests/test_code_auditor.py,
       tests/fixtures/audit/
-- [ ] Implementation: AST scan, dependency checks, dangerous calls, AI-SBOM
-- [ ] Tests: hallucinated dependency flagged, clean fixture clean
+- [x] Implementation: AST scan, dependency checks, dangerous calls, AI-SBOM
+- [x] Tests: hallucinated dependency flagged, clean fixture clean
 
 **Module Checkpoint:**
-- [ ] Plan validated
-- [ ] `pytest -q tests/test_code_auditor.py` exits 0
+- [x] Plan validated
+- [x] `pytest -q tests/test_code_auditor.py` exits 0
 - [ ] Merged to main
 
 ### Module: `s07-auth-broker`

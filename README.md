@@ -9,7 +9,7 @@ required to verify. Built slice by slice with `sdd-factory` on a local model.
 |---|---|---|---|
 | 1 | s01-log-triage | logtriage | merged |
 | 4 | s04-mcp-guard | mcpguard | merged |
-| 8 | s08-code-auditor | codeaudit | planned |
+| 8 | s08-code-auditor | codeaudit | in review |
 | 7 | s07-auth-broker | authbroker | planned |
 | 2 | s02-mutation-fuzzer | fuzz | planned |
 | 3 | s03-crescendo | crescendo | planned |
@@ -61,6 +61,23 @@ detail never echoes upstream internals, and the audit log is owner-only and refu
 symlinked path. The dry run never executes a tool: a call
 that passes every check is audited `UPSTREAM_ERROR` because no server is attached. Contract,
 reason codes and limits: src/sec_portfolio/mcpguard/README.md.
+
+## codeaudit (slice s08)
+
+```bash
+PYTHONPATH=src .venv/bin/python -m sec_portfolio.codeaudit \
+    tests/fixtures/audit/hallucinated.py --declared pydantic
+```
+
+Audits AI-generated Python on the AST, not on text: every import is classified `stdlib`,
+`declared`, `allowlisted` or `hallucinated` (a finding at the import line, meaning "not
+declared or allowlisted here" — the audit never queries PyPI), and named dangerous constructs
+are reported with a rule ID and line (`eval`, `exec`, `compile`, `os.system`,
+`tempfile.mktemp`, `subprocess.*` with `shell=True`, `yaml.load` without a `SafeLoader`,
+`pickle.loads`). `--sbom` renders a CycloneDX-shaped AI-SBOM with one component per
+declared/allowlisted import and a `sec-portfolio:origin` property recording the trust
+decision. Exit codes: 0 clean, 1 findings, 2 unreadable file. Contract, rules and limits:
+src/sec_portfolio/codeaudit/README.md.
 
 ## Honest notes
 
