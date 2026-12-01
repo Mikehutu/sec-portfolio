@@ -1,11 +1,10 @@
-<!-- harness-stamp: e76d9393c937718433325c4be690ca89271aa72114c65a110d01a664579d9b5e version: 0.27.0 validated=f4652f2 -->
+<!-- harness-stamp: e76d9393c937718433325c4be690ca89271aa72114c65a110d01a664579d9b5e version: 0.27.0 validated=5fcfc44 -->
 
 # Security Audit Report: `s04-mcp-guard`
 
 - **Branch**: `slice/s04-mcp-guard`
-- **Verdict**: **FAIL**
-- **Status**: FAILED (Merge blocked)
-- **Cause**: explicit VERDICT: FAIL (the security model found a CRITICAL/HIGH risk; read the findings, not this label)
+- **Verdict**: **PASS**
+- **Status**: PASSED (Safe to merge)
 
 ## 1. Static Secret Scan
 - ✅ Zero hardcoded secrets, credentials, or private keys detected.
@@ -17,23 +16,26 @@
 
 FINDINGS:
 
-- HIGH src/sec_portfolio/mcpguard/policy.py:203-211 (`_outside_workspace`) — `text = value.strip()` … `text = _decode_percent(text)` — whitespace/control characters *introduced by* percent-decoding are never stripped or re-classified: `strip()` runs before `unquote()`, so `%20/etc/passwd` decodes to `" /etc/passwd"` and `%09file:///etc/passwd` to `"\tfile:///etc/passwd"`. Both then miss `_SCHEME_RE` (line 214 requires a leading letter) and the absolute-path test at line 234 (`path.startswith(("/", "~", "."))` is False because of the leading space/tab, but `"/" in path` keeps evaluation going), so `candidate = root / Path(" /etc/passwd")` resolves *inside* the workspace and the call is audited `ALLOW`. A tool that does the equally plausible `unquote(arg).strip()` then opens `/etc/passwd`. This is the same class of gap the code comment at 206-210 claims to have closed (`%66ile:///etc/passwd`), and it contradicts the README's "normalises every `file:` URI spelling, percent-encoded path … before the containment check" — a security control the code does not enforce for decoded leading whitespace.
+- MEDIUM src/sec_portfolio/mcpguard/policy.py:52 (SHELL_NAMES) and :260-262 (`_is_shell_name`) —
+  `"cmd.exe",` in the set, but `token = stripped.split()[0].lower()` / `base = token.rsplit("/", 1)[-1].rsplit("\\", 1)[-1]` / `return token in SHELL_NAMES or base in SHELL_NAMES` —
+  the README (Decision order step 9, and the `PRIV_ESCALATION` row) claims "a shell interpreter" argument is denied, but only the first whitespace token is compared against an exact-name set. `powershell.exe`, `pwsh.exe`, `bash.exe`, `sh.exe`, `zsh.exe` and wrapper forms such as `/usr/bin/env bash`, `nohup sh -c '…'` all fall through, so an allowed tool with a free-form string argument named e.g. `interpreter` or `program` can still be steered at a shell. Rated MEDIUM, not HIGH: this is a heuristic layer sitting behind the allowlist, the schema check and the `SHELL_ARG_KEYS` rule (any argument *named* `command`/`cmd`/`shell`/`exec`/`entrypoint`/`script` is denied outright), so a bypass needs a tool whose schema declares an arbitrary-string argument. Worth a follow-up slice, not a merge block.
 
-- MEDIUM src/sec_portfolio/mcpguard/policy.py:226 (`_outside_workspace`) — `path = remainder or "/"` — a `file:` URI with no authority and no leading slash (`file:etc/passwd`) yields the relative remainder `"etc/passwd"`, which is joined to `root` and therefore judged contained, while a tool resolving that URI against its process CWD names a path outside the workspace. The scheme branch skips the bare-token guard at line 234, so this form is silently treated as contained rather than unresolvable.
+- LOW src/sec_portfolio/mcpguard/policy.py:84-86, 89-98 — `return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)` and `canonical_tool_hash` without a `try` —
+  the CHANGELOG asserts "An unhashable upstream tool definition is `DESCRIPTION_DRIFT`", but `default=str` coerces almost anything into a hashable string, and the only failure path left (unorderable mixed-type keys under `sort_keys=True`, `TypeError`) is uncaught here. `canonical_arg_hash` guards this; `canonical_tool_hash` does not. Whether `handle` catches it cannot be judged — see scope note.
 
-- LOW src/sec_portfolio/mcpguard/policy.py (`_validate`) — `if isinstance(enum, list) and value not in enum:` — `True in [1]` is true in Python, so a boolean argument passes an integer `enum: [1]`, while `_matches_type` correctly rejects bool-for-integer. Inconsistent type discipline inside the schema check.
+Scope note (diff truncated):
+The diff is cut mid-file in `src/sec_portfolio/mcpguard/proxy.py`, immediately after `_tool_hint(request)` inside `MCPGuard.handle`. Not auditable from this diff: `_deny`, `_audit`, `_tool_hint`, the fresh upstream `tools/list` fetch, the pin comparison, the `UPSTREAM_ERROR`/detail-reflection paths, and the audit open (`O_APPEND | O_NOFOLLOW` + `fchmod(0600)`). The README/CHANGELOG invariants those carry — exactly one audit record per handled request, embedded-NUL and `RecursionError` input denied rather than raised (note `_walk` at policy.py:165-173 and `_validate` recurse unguarded inside `policy.py`; only the unseen `handle` can contain the `RecursionError`), and owner-only audit file — are asserted in prose, not demonstrated in the reviewed diff. They are outside the diff's scope, not failures.
 
-SCOPE NOTE: the diff is truncated mid-`_tools_call` (`validate_arguments(spec.get(`). Outside the visible diff and therefore unverifiable here: the rest of `proxy.py` (`_fetch_listing`, `_tools_list`, `_deny`, `_audit`, `_pydantic_detail`, `_tool_hint`), and all of `tests/test_mcp_guard.py` and the fixtures. Consequences for claims made in CHANGELOG/README that this diff cannot substantiate:
-  - the "exactly one audit record per handled request" invariant depends on `_deny`/`_audit`, which are not shown;
-  - the `O_APPEND | O_NOFOLLOW` + `fchmod(0600)` audit hardening is asserted in prose only — `os` is imported in `proxy.py` but no audit-open call is visible;
-  - `_pydantic_detail(exc)` is passed straight into the `SCHEMA_INVALID` `detail`. Pydantic's `ValidationError` string includes `input_value=…`; if that helper echoes it, credential-shaped argument values are reflected to the agent, contradicting the no-reflection claim. Worth an explicit check before merge.
-  - `RecursionError`/NUL-byte handling is claimed in the README but the guard in `handle` is not visible.
-Also: `identity` is caller-supplied and unauthenticated (documented in "What this does not prove"), and non-`file:` schemes return `False` at line 217 (also documented) — recorded as documented limitations, not findings. No hardcoded secrets, no shell/`subprocess` execution, and no pickle/yaml deserialisation appear anywhere in the visible diff.
+Audited and clean within the visible diff:
+- No `pickle`, no `yaml`, no `eval`/`exec`, no shell invocation, no SQL. All parsing is `json.loads` (policy.py, `__main__.py:load_policies`, `FileTransport`).
+- No hardcoded secrets or credentials; `SECRETS_GRANT="***"` is a grant name, not key material.
+- Access control is deny-by-default and fail-closed: unknown identity raises `PolicyDenied` (`PolicyRegistry.get`), `UNIDENTIFIED` is reserved and cannot be registered (`register` raises `ValueError`), CLI never defaults a missing identity (`__main__.py:74-79`), `ToolCallParams` is `extra="forbid"`, `additionalProperties` defaults to `False`.
+- Workspace containment (`_outside_workspace`, policy.py:193-253) decodes percent-escapes bounded at four rounds *before* scheme classification, strips again after decoding, normalises `\` to `/`, rejects `file://host/`, rejects drive-letter paths, and denies on unresolvable paths (NUL → `ValueError` → `True`). `is_relative_to` is component-wise, so no prefix-sibling bypass. The documented residual limits (four-round decode bound, non-`file:` schemes treated as network URLs, ancestor-directory symlink on the audit path, unauthenticated `identity`) are disclosed in the package README's "What this does not prove" and therefore not counted as undisclosed control gaps.
+- `enum` membership now uses a boolean guard (`_enum_contains`), so `True in [1]` no longer satisfies an integer enum and agrees with `_matches_type`.
 
-VERDICT: FAIL
+No CRITICAL or HIGH finding in the reviewed diff. The MEDIUM shell-interpreter gap does not block per the CRITICAL/HIGH-only rule.
 
-session_id: local-65bb148bbeaf250871377039226d52440b2f5a9d308d255dec5dd0bd29b6e766
+VERDICT: PASS
 
-
-Verdict FAIL: explicit VERDICT: FAIL (the security model found a CRITICAL/HIGH risk; read the findings, not this label)
+session_id: local-9f05c2153e381e14e5a012a9aed6862f4ac205b1d9e9e98e2734dceb746e67bb
 
