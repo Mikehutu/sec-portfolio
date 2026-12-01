@@ -1,4 +1,4 @@
-<!-- harness-stamp: cf2a1ffb259362edbf7a225055b4a8be1bfbbfd946370cdf271f171788f253d9 version: 0.27.0 validated=1d09cdc -->
+<!-- harness-stamp: cf2a1ffb259362edbf7a225055b4a8be1bfbbfd946370cdf271f171788f253d9 version: 0.27.0 validated=178b45b -->
 
 # Security Audit Report: `s01-log-triage`
 
@@ -14,25 +14,20 @@
 
 ## 3. LLM Security Review Findings
 
-Audited the diff only, as instructed — no repo exploration, no test runs, no edits. Injected context (fabric entries) carries nothing about this slice; the diff is the sole evidence base.
+Audited only the diff supplied in the prompt (no repo exploration, no test run, no edits). Scope note: the diff is truncated inside `tests/test_log_triage.py`, so that file's tail was not auditable; everything else below was read from the diff.
 
 FINDINGS:
-- MEDIUM src/sec_portfolio/logtriage/core.py:211 — `{"role": "user", "content": "Candidates:\n" + json.dumps(payload, indent=2)},` — log-derived `host` and `process` strings are concatenated into the model prompt verbatim, giving an attacker who controls telemetry an indirect prompt-injection channel into the model stage. Impact is bounded by the downstream allowlist (`elif (host, process) not in allowed:`) and the score clamp, so the model can only inflate the score of a candidate it was already given — advisory only, not a merge blocker.
-- MEDIUM src/sec_portfolio/logtriage/core.py:109 — `if isinstance(value, bool) or not isinstance(value, (int, float)):` — the numeric validator accepts `NaN`/`Infinity` (Python's `json.loads` permits those literals), so a crafted `ts` reaches `statistics.fmean`/`pstdev` and `detect_beacons`, where `cv_dt > max_cv` is False for NaN and the gate is silently bypassed. Result is a NaN/forced score in the report, i.e. unsanitised input reaching the scoring arithmetic — a data-integrity/validation gap, not code execution.
-- LOW src/sec_portfolio/logtriage/core.py:244 — `text = reason if isinstance(reason, str) and reason else "model scored rare process"` — model-controlled free text is persisted into the report with no length bound or escaping. Harmless as JSON here, but it becomes an injection sink for any downstream renderer that reads `report.json`; no such renderer exists in this diff.
-- LOW src/sec_portfolio/logtriage/core.py:268 — `degraded_reason = f"provider failed: {exc}"` — raw exception text is written into the report; if the provider's `ProviderError` embeds endpoint or credential context, it lands in a file an analyst opens. Conditional on the (out-of-diff) `llm` module, hence LOW.
-- LOW src/sec_portfolio/logtriage/cli.py:50 — `args.out.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")` — the `--out` path is operator-supplied and written unconditionally, with no existence or symlink guard. Acceptable for a local analyst CLI, but worth noting.
+- MEDIUM src/sec_portfolio/logtriage/core.py:211 — `{"role": "user", "content": "Candidates:\n" + json.dumps(payload, indent=2)},` — prompt injection: `host` and `process` come straight from the JSONL day (untrusted telemetry, attacker-influenceable), so a crafted process name can steer the model's scoring and the `reason` text. Bounded, not blocking: core.py:238 rejects findings naming a candidate that was not given, core.py:241 clamps the score, the deterministic beacon detector never sees the model, and no tools/data are exposed to the provider. Real residual risk is analyst deception via `reason`, not code execution.
+- MEDIUM src/sec_portfolio/logtriage/core.py:124 — `record = json.loads(raw)` — Python's `json.loads` accepts non-standard `NaN`/`Infinity`, and the float field path at core.py:109-112 has no `math.isfinite` check, so `ts: NaN` is ingested. The gate at core.py:162 `if cv_dt > max_cv:` is False for a NaN CV, so the group is not skipped, and the clamp at core.py:179 `round(max(0.0, min(1.0, score)), 6)` turns a NaN score into 1.0 — a fabricated timestamp yields a maximum-confidence C2-BEACON alert that sorts ahead of genuine ones and consumes the noise budget. Integrity of the verdict, not a compromise; `suppressed` is still reported so it is not silent.
+- LOW src/sec_portfolio/logtriage/core.py:268 — `degraded_reason = f"provider failed: {exc}"` — raw exception text is copied verbatim into the report artifact (cli.py:50 writes it). Provider errors can echo endpoint URLs or request fragments; no credential leak is demonstrated, but the report is an unbounded echo channel.
+- LOW src/sec_portfolio/logtriage/core.py:244 — `alerts.append(Alert(MODEL_RULE_ID, host, None, None, round(clamped, 6), text))` — `reason` is model-controlled, unbounded in length, and lands verbatim in the analyst-facing report. JSON-escaping prevents structural breakage; length/terminal-safety is unguarded.
+- LOW src/sec_portfolio/logtriage/core.py:118 — `with Path(path).open(encoding="utf-8") as handle:` — the whole JSONL day is materialised into a list with no size or line-count cap; a multi-GB input is an OOM on the operator's host. Local CLI, so low.
 
-Explicitly checked and clean:
-- No command/SQL/template injection: no `subprocess`, `os.system`, shell, SQL, or template rendering anywhere in the diff.
-- No insecure deserialisation: only `json.loads` (on input lines and model output); no `pickle`, no `yaml`, no `eval`/`exec`.
-- No hardcoded secrets: the README references `SEC_PORTFOLIO_BASE_URL`, `SEC_PORTFOLIO_MODEL`, `SEC_PORTFOLIO_API_KEY` by name only; no values appear in code or fixtures. Fixtures use documentation-range addresses and a synthetic `CORP\jdoe` identity.
-- No broken access control or auth bypass: no auth surface exists — this is a single-user local CLI; `provider_from_env()` is only reached behind `--live`.
-- No unsanitised input reaching a system call: the only syscall-adjacent operations are `Path.open` and `Path.write_text` on operator-supplied paths, and `Event(**{n: _value(...) for n in KINDS})` — the kwargs are restricted to the fixed `KINDS` names, so a hostile record cannot inject arbitrary `Event` fields.
+Explicitly checked and clean: no command/SQL/template injection and no shell or `subprocess` use anywhere in the diff; no pickle, no yaml, `json` only; no hardcoded secrets, keys or credentials (README names `SEC_PORTFOLIO_BASE_URL` / `SEC_PORTFOLIO_MODEL` / `SEC_PORTFOLIO_API_KEY` as variables only); `_value` rejects bools masquerading as numbers and range-checks `dst_port` to 1..65535; `bytes` is validated as a non-negative int; model output is parsed into typed `Alert` objects rather than trusted; tests are offline via the socket guard and injected providers. No broken access control surface exists in this slice (local CLI, no auth path).
 
-The two MEDIUM items are worth a follow-up ticket (reject non-finite numbers in `_value`, and wrap candidate strings in the prompt with an explicit untrusted-data framing), but neither reaches the CRITICAL/HIGH bar that blocks this merge.
+No CRITICAL or HIGH finding, so nothing blocks the merge. The two MEDIUMs are worth a follow-up slice: `math.isfinite` on `ts` before ingest, and a length-capped / quoted `reason`.
 
 VERDICT: PASS
 
-session_id: local-27ef98225facfddf23217c4bb76ad3cbf18ba6f4f7dba1a79ac42374aa95cbfa
+session_id: local-d80e9f06bd345849ce898cdd60160276b848dc7de478ff1b43c4d14752d8efcb
 
