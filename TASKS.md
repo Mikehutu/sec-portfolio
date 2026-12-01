@@ -63,21 +63,21 @@
 ### Module: `s07-auth-broker`
 
 
-- [ ] Read docs/plans/s07-auth-broker.md
-- [ ] Confirm target files:
+- [x] Read docs/plans/s07-auth-broker.md
+- [x] Confirm target files:
       src/sec_portfolio/authbroker/__init__.py,
       src/sec_portfolio/authbroker/README.md,
       src/sec_portfolio/authbroker/__main__.py,
       src/sec_portfolio/authbroker/tokens.py,
       src/sec_portfolio/authbroker/broker.py,
       tests/test_auth_broker.py
-- [ ] Implementation: client credentials, scoped JWT, revocation, least privilege
-- [ ] Tests: valid accepted, expired rejected, revoked rejected
+- [x] Implementation: client credentials, scoped JWT, revocation, least privilege
+- [x] Tests: valid accepted, expired rejected, revoked rejected
 
 **Module Checkpoint:**
-- [ ] Plan validated
-- [ ] `pytest -q tests/test_auth_broker.py` exits 0
-- [ ] Merged to main
+- [x] Plan validated
+- [x] `pytest -q tests/test_auth_broker.py` exits 0
+- [x] Merged to main
 
 ### Module: `s02-mutation-fuzzer`
 
@@ -326,9 +326,9 @@
 - [x] Tests: 51 cases in `tests/test_auth_broker.py` (47 builder + 4 hardening)
 
 **Module Checkpoint:**
-- [ ] Plan validated
+- [x] Plan validated
 - [x] `pytest -q tests/test_auth_broker.py` exits 0
-- [ ] Merged to main
+- [x] Merged to main
 
 ### Module: `s07-auth-broker` (security-round remediation)
 
@@ -355,9 +355,9 @@
       2 and `revoke` leaves no partial file; 59 cases in `tests/test_auth_broker.py`
 
 **Module Checkpoint:**
-- [ ] Plan validated
+- [x] Plan validated
 - [x] `pytest -q tests/test_auth_broker.py` exits 0
-- [ ] Merged to main
+- [x] Merged to main
 
 ### Module: `s07-auth-broker` (security-round remediation, second pass)
 
@@ -387,7 +387,7 @@
 **Module Checkpoint:**
 - [x] Plan validated
 - [x] `pytest -q tests/test_auth_broker.py` exits 0
-- [ ] Merged to main
+- [x] Merged to main
 
 ### Module: `s07-auth-broker` (security-round remediation, third pass)
 
@@ -414,4 +414,4 @@
 **Module Checkpoint:**
 - [x] Plan validated
 - [x] `pytest -q tests/test_auth_broker.py` exits 0
-- [ ] Merged to main
+- [x] Merged to main
