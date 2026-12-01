@@ -1,8 +1,13 @@
 """Machine credential broker for sec-portfolio (slice s07).
 
-Issues scoped HS256 JWTs under an OAuth2 client-credentials grant, enforces least
-privilege at issuance and at verification, and rejects expired, revoked,
-wrong-audience and algorithm-confused tokens.
+Issues scoped HS256 JWTs for a client registry supplied by trusted calling code,
+enforces least privilege at issuance and at verification, and rejects expired,
+revoked, wrong-audience, wrong-issuer, algorithm-confused and non-canonical tokens.
+
+There is no client authentication in this package: ``issue`` mints a token for a
+``client_id`` the caller asserts. The caller is responsible for authenticating the
+client and for running the broker behind that authenticated boundary; see
+"Does not authenticate the client" in ``README.md``.
 
 The signing key is supplied by the caller (or the CLI environment); nothing in this
 package hardcodes a key. This is a software reference implementation, not an

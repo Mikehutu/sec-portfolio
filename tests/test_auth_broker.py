@@ -478,6 +478,82 @@ def test_padded_base64_segment_rejected() -> None:
     assert exc.value.code == "MALFORMED"
 
 
+B64URL_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+
+
+def standard_b64(raw: bytes) -> str:
+    """Encode with the *standard* base64 alphabet, which uses ``+`` and ``/``."""
+    return base64.b64encode(raw).rstrip(b"=").decode("ascii")
+
+
+@pytest.mark.parametrize("position", [0, 1, 2])
+def test_non_ascii_segment_is_malformed(position: int) -> None:
+    broker = make_broker()
+    parts = broker.issue("reader", ["logs:read"]).split(".")
+    parts[position] = parts[position] + "\u00e9"
+
+    # Untrusted input must surface as a TokenError with a closed code. Before the
+    # fix, a non-ASCII body segment reached the HMAC helper's ascii encoding and
+    # escaped as UnicodeEncodeError, because the body is only decoded after the
+    # signature is checked.
+    with pytest.raises(TokenError) as exc:
+        broker.verify(".".join(parts), ["logs:read"])
+    assert exc.value.code == "MALFORMED"
+
+
+def test_standard_base64_alphabet_body_segment_rejected() -> None:
+    # ``+``/``/`` are the standard base64 spelling of the same bytes as ``-``/``_``.
+    # ``base64.b64decode(altchars=b"-_")`` accepts both, so a token whose body was
+    # respelled with the standard alphabet decoded to identical bytes and verified,
+    # giving two strings for one credential. The README promises MALFORMED for a
+    # segment that is not base64url.
+    payload = {
+        "aud": "aud-sec-portfolio",
+        "exp": 1_700_000_300,
+        "iat": 1_700_000_000,
+        "iss": "iss-sec-portfolio",
+        "jti": "a>",  # chosen so the standard spelling contains '+'
+        "scope": ["logs:read"],
+        "sub": "reader",
+    }
+    head = b64(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode())
+    body = standard_b64(json.dumps(payload, separators=(",", ":"), sort_keys=True).encode())
+    assert "+" in body or "/" in body, "fixture must actually differ from base64url"
+    sig = b64(hmac.new(KEY, f"{head}.{body}".encode("ascii"), hashlib.sha256).digest())
+
+    with pytest.raises(TokenError) as exc:
+        make_broker().verify(f"{head}.{body}.{sig}", ["logs:read"])
+    assert exc.value.code == "MALFORMED"
+
+
+def test_non_canonical_signature_segment_rejected() -> None:
+    broker = make_broker()
+    head, body, sig = broker.issue("reader", ["logs:read"]).split(".")
+    # The last character of a 43-character signature segment carries padding bits
+    # that base64 ignores: flipping the lowest bit decodes to the same 32 bytes, so
+    # the signature still matched while the token string differed. Same hazard as
+    # padding, so the segment is MALFORMED.
+    respelled = sig[:-1] + B64URL_ALPHABET[B64URL_ALPHABET.index(sig[-1]) ^ 1]
+    assert respelled != sig
+
+    with pytest.raises(TokenError) as exc:
+        broker.verify(f"{head}.{body}.{respelled}", ["logs:read"])
+    assert exc.value.code == "MALFORMED"
+
+
+def test_unsupported_critical_header_rejected() -> None:
+    broker = make_broker()
+    payload = payload_of(broker.issue("reader", ["logs:read"]))
+    # RFC 8725 §3.1: a recipient must reject a token naming a critical extension it
+    # does not understand. This package understands none, so any `crit` fails closed
+    # instead of being silently ignored.
+    critical = forge({"alg": "HS256", "typ": "JWT", "crit": ["b64"]}, payload)
+
+    with pytest.raises(TokenError) as exc:
+        broker.verify(critical, ["logs:read"])
+    assert exc.value.code == "MALFORMED"
+
+
 # ------------------------------------------------------------- error codes
 
 
@@ -522,6 +598,7 @@ def test_cli_issue_verify_revoke_round_trip(tmp_path, capsys) -> None:
     key = tmp_path / "key.hex"
     key.write_text(KEY.hex(), encoding="utf-8")
     revocations = tmp_path / "revoked.json"
+    revocations.write_text("[]", encoding="utf-8")
 
     base = [
         "--clients",
@@ -600,3 +677,59 @@ def test_cli_ttl_above_cap_exits_nonzero(tmp_path, capsys) -> None:
     )
     assert rc == 1
     assert "TTL_EXCEEDED" in capsys.readouterr().err
+
+
+def test_cli_verify_missing_revocations_file_is_a_config_error(tmp_path, capsys) -> None:
+    clients = tmp_path / "clients.json"
+    clients.write_text(json.dumps({"reader": ["logs:read"]}), encoding="utf-8")
+    key = tmp_path / "key.hex"
+    key.write_text(KEY.hex(), encoding="utf-8")
+
+    base = [
+        "--clients",
+        str(clients),
+        "--key-file",
+        str(key),
+        "--audience",
+        "aud-sec-portfolio",
+        "--issuer",
+        "iss-sec-portfolio",
+        "--revocations",
+        str(tmp_path / "missing.json"),
+    ]
+    assert cli_main([*base, "issue", "--client-id", "reader", "--scope", "logs:read"]) == 0
+    token = capsys.readouterr().out.strip()
+
+    # A missing revocation file used to yield an empty set, so every previously
+    # revoked jti verified again with exit code 0 — a fail-open on a security
+    # control after a typo or a deleted file. Verification now refuses to run.
+    assert cli_main([*base, "verify", "--token", token]) == 2
+    assert "config error" in capsys.readouterr().err
+
+
+def test_cli_revoke_leaves_no_partial_file(tmp_path, capsys) -> None:
+    clients = tmp_path / "clients.json"
+    clients.write_text(json.dumps({"reader": ["logs:read"]}), encoding="utf-8")
+    key = tmp_path / "key.hex"
+    key.write_text(KEY.hex(), encoding="utf-8")
+    revocations = tmp_path / "revoked.json"
+    revocations.write_text("[]", encoding="utf-8")
+
+    base = [
+        "--clients",
+        str(clients),
+        "--key-file",
+        str(key),
+        "--audience",
+        "aud-sec-portfolio",
+        "--issuer",
+        "iss-sec-portfolio",
+        "--revocations",
+        str(revocations),
+    ]
+    assert cli_main([*base, "revoke", "--jti", "abc"]) == 0
+
+    assert json.loads(revocations.read_text(encoding="utf-8")) == ["abc"]
+    # The set is rewritten through a sibling temp file and os.replace, so a crash
+    # mid-write cannot truncate the live revocation list.
+    assert [p.name for p in tmp_path.iterdir() if p.suffix == ".tmp"] == []

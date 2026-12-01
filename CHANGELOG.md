@@ -1,5 +1,50 @@
 # Changelog
 
+## Unreleased — s07-auth-broker (security-round remediation)
+
+### Fixed
+
+- A non-ASCII compact segment escaped the closed code set: the body segment was fed to the
+  HMAC helper before it was decoded, so `verify` raised `UnicodeEncodeError` from
+  `tokens.py` instead of `TokenError("MALFORMED")`. Every segment is now validated as
+  unpadded base64url before the MAC is computed. Pinned by
+  `test_non_ascii_segment_is_malformed`.
+- A token respelled with the standard base64 alphabet (`+`/`/`) verified.
+  `base64.b64decode(altchars=b"-_")` accepts both alphabets, so the respelling decoded to
+  identical bytes and the signature matched — two strings for one credential, contradicting
+  the README's MALFORMED promise. Segments are now alphabet-checked. Pinned by
+  `test_standard_base64_alphabet_body_segment_rejected`.
+- A signature segment whose trailing padding bits were non-zero also verified: those bits
+  are ignored by base64, so the same 32 bytes had a second spelling. Decoded bytes must now
+  re-encode to exactly the input segment. Pinned by
+  `test_non_canonical_signature_segment_rejected`.
+- The CLI failed open on revocation: a missing `--revocations` file silently produced an
+  empty revocation set, so every previously revoked `jti` verified again with exit code 0
+  after a typo or a deleted file. `verify` now treats an absent file as a config error
+  (exit 2); `revoke` still creates it. Pinned by
+  `test_cli_verify_missing_revocations_file_is_a_config_error`.
+- The CLI rewrote the revocation list in place, so a crash mid-write truncated the file and
+  lost every revocation, and two concurrent `revoke` runs overwrote each other. The list is
+  now written to a sibling temp file and installed with `os.replace`. Pinned by
+  `test_cli_revoke_leaves_no_partial_file`.
+- A `crit` header member was silently ignored. RFC 8725 §3.1 requires rejecting a token that
+  names a critical extension the recipient does not implement; any `crit` is now
+  `MALFORMED`. Pinned by `test_unsupported_critical_header_rejected`.
+
+### Changed
+
+- The package README no longer claims client authentication. `issue` trusts the caller's
+  assertion of `client_id` — there is no client secret and no credential check — so the
+  false "a client authenticates with its registered identity" claim and the "the client
+  credential is a shared secret" limitation were replaced by a dedicated "Does not
+  authenticate the client" section, with the CLI limitation stated too. This closes the
+  security gate's HIGH finding without inventing a capability the code does not have.
+
+### Verified
+
+- `pytest -q tests/test_auth_broker.py`: 59 cases green. `ruff check` and
+  `ruff format --check` clean on the changed files.
+
 ## Unreleased — s07-auth-broker (hardening)
 
 ### Fixed

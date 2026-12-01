@@ -81,19 +81,41 @@ def b64url_encode(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
 
 
-def b64url_decode(segment: str) -> bytes:
-    """Decode one compact-JWS segment, strictly.
+#: The base64url alphabet. ``base64.b64decode(altchars=b"-_")`` *also* accepts the
+#: standard alphabet's ``+`` and ``/``, so membership has to be checked here rather
+#: than trusted from the decoder.
+_B64URL_ALPHABET = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
 
-    Padded segments are rejected: accepting both spellings of one token would give
-    two distinct strings for the same credential.
+
+def _require_segment(segment: str) -> None:
+    """Reject anything that is not a non-empty, unpadded base64url segment.
+
+    This runs before any encoding step, so a non-ASCII segment is reported as
+    ``MALFORMED`` rather than escaping as ``UnicodeEncodeError``.
     """
-    if not isinstance(segment, str) or not segment or "=" in segment:
+    if not isinstance(segment, str) or not segment:
         raise TokenError(MALFORMED, "not an unpadded base64url segment")
+    if "=" in segment or not set(segment) <= _B64URL_ALPHABET:
+        raise TokenError(MALFORMED, "segment is not base64url")
+
+
+def b64url_decode(segment: str) -> bytes:
+    """Decode one compact-JWS segment, strictly and canonically.
+
+    Padding is rejected, ``+``/``/`` are rejected, and the decoded bytes must
+    re-encode to exactly the input segment. Accepting any of those spellings would
+    give two distinct strings for the same credential, and a segment whose trailing
+    bits are non-zero is a third spelling of the same bytes.
+    """
+    _require_segment(segment)
+    raw = segment.encode("ascii")
     try:
-        raw = segment.encode("ascii")
-        return base64.b64decode(raw + b"=" * (-len(raw) % 4), altchars=b"-_", validate=True)
-    except (binascii.Error, UnicodeEncodeError, ValueError):
+        decoded = base64.b64decode(raw + b"=" * (-len(raw) % 4), altchars=b"-_", validate=True)
+    except (binascii.Error, ValueError):
         raise TokenError(MALFORMED, "segment is not base64url") from None
+    if b64url_encode(decoded) != segment:
+        raise TokenError(MALFORMED, "segment is not canonical base64url")
+    return decoded
 
 
 def _loads_object(raw: bytes) -> dict[str, Any]:
@@ -166,6 +188,18 @@ def decode(token: str, signing_key: bytes) -> dict[str, Any]:
     algorithm = header.get("alg")
     if algorithm != ALGORITHM:
         raise TokenError(ALG_NOT_ALLOWED, f"alg {algorithm!r} is not {ALGORITHM}")
+    # RFC 8725 §3.1: a recipient must reject a token that names a critical extension it
+    # does not implement. This package implements none, so any `crit` fails closed
+    # rather than being silently ignored.
+    if "crit" in header:
+        raise TokenError(MALFORMED, "unsupported critical header member")
+
+    # The body is only decoded *after* the signature is checked, but its bytes are
+    # fed to the HMAC first, so the segment itself has to be validated here. Without
+    # this, a non-ASCII body segment escaped as UnicodeEncodeError from the HMAC
+    # helper instead of being reported as MALFORMED.
+    _require_segment(body_segment)
+    _require_segment(signature_segment)
 
     signature = b64url_decode(signature_segment)
     expected = _mac(f"{head_segment}.{body_segment}", signing_key)

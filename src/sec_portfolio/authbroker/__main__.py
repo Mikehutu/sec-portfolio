@@ -54,12 +54,20 @@ def _load_clients(path: str) -> dict[str, set[str]]:
     return registry
 
 
-def _load_revocations(path: str | None) -> set[str]:
+def _load_revocations(path: str | None, *, allow_missing: bool) -> set[str]:
+    """Load the shared revocation list.
+
+    A missing file is only tolerated on the write path (`revoke`, which creates it).
+    For `verify` it is a configuration error: treating an absent file as an empty set
+    would silently re-enable every revoked `jti` after a typo or a deleted file.
+    """
     if path is None:
         return set()
     file = Path(path)
     if not file.exists():
-        return set()
+        if allow_missing:
+            return set()
+        raise ValueError(f"revocations file {path!r} does not exist")
     data = json.loads(file.read_text(encoding="utf-8"))
     if not isinstance(data, list) or any(not isinstance(item, str) for item in data):
         raise ValueError("revocations file must be a JSON list of jti strings")
@@ -67,7 +75,16 @@ def _load_revocations(path: str | None) -> set[str]:
 
 
 def _save_revocations(path: str, revoked: set[str]) -> None:
-    Path(path).write_text(json.dumps(sorted(revoked)), encoding="utf-8")
+    """Replace the revocation list atomically.
+
+    A whole-set rewrite in place truncates the live file if the process dies mid-write,
+    losing every revocation; writing a sibling file and renaming it means a crash leaves
+    the previous list intact.
+    """
+    target = Path(path)
+    staging = target.with_name(f"{target.name}.tmp")
+    staging.write_text(json.dumps(sorted(revoked)), encoding="utf-8")
+    os.replace(staging, target)
 
 
 def _claims_dict(claims: Claims) -> dict[str, Any]:
@@ -127,7 +144,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             audience=args.audience,
             issuer=args.issuer,
         )
-        revoked = _load_revocations(args.revocations)
+        revoked = _load_revocations(args.revocations, allow_missing=args.command != "verify")
     except (OSError, ValueError) as exc:
         print(f"config error: {exc}", file=sys.stderr)
         return EXIT_CONFIG_ERROR

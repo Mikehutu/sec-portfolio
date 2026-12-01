@@ -1,9 +1,12 @@
 # authbroker (slice s07)
 
-A machine OAuth2 client-credentials broker: a client authenticates with its registered
-identity, the broker mints a scoped HS256 JWT with a hard 300-second lifetime, and the
-resource verifies that token before acting. Everything is stdlib
+A machine credential broker for a fixed client registry: trusted calling code names a
+registered client, the broker mints a scoped HS256 JWT with a hard 300-second lifetime, and
+the resource verifies that token before acting. Everything is stdlib
 (`hmac`, `hashlib`, `base64`, `json`, `time`); no PyJWT, no IdP, no network.
+
+This package does **not** authenticate clients — read "Does not authenticate the client"
+below before deploying it.
 
 Grant shape follows RFC 6749 §4.4, token handling follows RFC 8725, revocation follows
 RFC 7009. Research notes and rejected alternatives: `docs/research/s07-auth-broker.md`.
@@ -25,7 +28,7 @@ with anything else raises `ValueError`.
 
 | Code | Raised when |
 |---|---|
-| `MALFORMED` | wrong segment count, non-base64url segment, non-JSON member, duplicate member, missing or mistyped claim, `exp < iat`, or `iss` mismatch |
+| `MALFORMED` | wrong segment count, non-base64url segment (non-ASCII, `+`/`/`, padding, non-zero trailing bits), non-JSON member, duplicate member, missing or mistyped claim, an unsupported `crit` header member, `exp < iat`, or `iss` mismatch |
 | `ALG_NOT_ALLOWED` | header `alg` is anything other than `HS256`, including `none` |
 | `BAD_SIGNATURE` | HMAC-SHA256 over `header.payload` does not match, compared in constant time |
 | `AUD_MISMATCH` | `aud` is not the configured audience |
@@ -42,6 +45,12 @@ with anything else raises `ValueError`.
 - Verification order is: structure → `alg` pinning → signature → claim shape → `aud` →
   `iss` → lifetime cap → `exp` → revocation → scope. `alg` is checked before the
   signature so `alg: none` reports `ALG_NOT_ALLOWED`, not `BAD_SIGNATURE`.
+- Segments are canonical base64url: unpadded, alphabet-limited to `A-Za-z0-9-_`, and the
+  decoded bytes must re-encode to exactly the input. `+`/`/`, padding and non-zero trailing
+  bits all decode to bytes that already have a base64url spelling, so accepting them would
+  give two strings for one credential. Every segment is validated before the HMAC is
+  computed, so untrusted input can never reach an `encode()` call and escape as
+  `UnicodeEncodeError`.
 - `revoke` is idempotent and an unknown `jti` is not an error, so revocation does not leak
   whether a token existed (RFC 7009).
 - The clock is injectable (`now`), so expiry is deterministic in tests. Default is
@@ -54,6 +63,10 @@ with anything else raises `ValueError`.
 - **`iss` mismatch is reported as `MALFORMED`.** The contract's code set is closed and has
   no issuer-specific code; a token minted for another issuer does not carry this broker's
   claims. Pinned by `test_wrong_issuer_rejected`.
+- **A `crit` header member is rejected as `MALFORMED`.** RFC 8725 §3.1 requires a recipient
+  to reject a token naming a critical extension it does not implement; this package
+  implements none, so any `crit` fails closed instead of being ignored. Pinned by
+  `test_unsupported_critical_header_rejected`.
 - **The 300-second cap is enforced at verification too**, not only at issuance: a validly
   signed token claiming a longer window raises `TTL_EXCEEDED`. Pinned by
   `test_token_with_overlong_lifetime_rejected`.
@@ -61,23 +74,37 @@ with anything else raises `ValueError`.
   sits in the future keeps `exp - iat <= 300` while remaining valid for far longer than the
   cap in wall-clock time, so `exp - now` is bounded as well; such a token raises
   `TTL_EXCEEDED`. Pinned by `test_future_dated_iat_cannot_extend_effective_lifetime`.
-- **Compact segments must be unpadded.** Padding a segment can decode to identical bytes,
-  which would make two strings for one credential; padded input is `MALFORMED`. Pinned by
-  `test_padded_base64_segment_rejected`.
+- **Compact segments must be canonical base64url.** Padding, the standard alphabet's
+  `+`/`/` and non-zero trailing bits each decode to bytes that already have a base64url
+  spelling, which would make two strings for one credential; all three are `MALFORMED`.
+  Pinned by `test_padded_base64_segment_rejected`,
+  `test_standard_base64_alphabet_body_segment_rejected` and
+  `test_non_canonical_signature_segment_rejected`.
 - **Duplicate JSON members are rejected** rather than resolved by parser precedence.
   Pinned by `test_duplicate_claim_members_rejected`.
-- **Untrusted input fails with `TokenError`, never `TypeError`.** `issue` rejects a
-  non-string `client_id` and any non-string, unhashable or non-iterable requested scope with
-  `SCOPE_DENIED`; without those checks an unhashable element would crash while the request
-  set is built and a non-iterable would crash in `list()`. `verify`'s `required_scope` is
-  route configuration rather than client input, so a non-string or non-iterable value raises
-  `ValueError` as a caller bug. `revoke` likewise refuses a non-string `jti` with
-  `ValueError` instead of silently adding it to the revocation set — an unknown but
-  well-formed `jti` is still accepted. Pinned by
+- **Untrusted input fails with `TokenError`, never `TypeError` or `UnicodeEncodeError`.**
+  `issue` rejects a non-string `client_id` and any non-string, unhashable or non-iterable
+  requested scope with `SCOPE_DENIED`; without those checks an unhashable element would
+  crash while the request set is built and a non-iterable would crash in `list()`. `verify`
+  rejects a non-ASCII segment as `MALFORMED` before the HMAC helper encodes it. `verify`'s
+  `required_scope` is route configuration rather than client input, so a non-string or
+  non-iterable value raises `ValueError` as a caller bug. `revoke` likewise refuses a
+  non-string `jti` with `ValueError` instead of silently adding it to the revocation set —
+  an unknown but well-formed `jti` is still accepted. Pinned by
   `test_unhashable_scope_at_issuance_denied`, `test_non_iterable_scope_at_issuance_denied`,
   `test_unhashable_client_id_denied`, `test_non_string_required_scope_is_a_programming_error`,
-  `test_non_iterable_required_scope_is_a_programming_error` and
-  `test_revoke_requires_a_string_jti`.
+  `test_non_iterable_required_scope_is_a_programming_error`,
+  `test_revoke_requires_a_string_jti` and `test_non_ascii_segment_is_malformed`.
+
+## Does not authenticate the client
+
+`issue(client_id, ...)` trusts the caller's assertion of `client_id`. There is no client
+secret, no `client_secret` parameter and no credential check anywhere in this package, so
+anything that can call `issue` can obtain a token for any client in the registry. RFC 6749
+§4.4 expects the client to authenticate at the token endpoint; that step belongs to the
+boundary the broker runs behind (an authenticated service, a private socket, an mTLS
+terminator) and is deliberately out of scope for this slice. Do not expose `issue` to an
+untrusted network, and do not treat a token as evidence that the client is who it says.
 
 ## CLI
 
@@ -96,11 +123,24 @@ Subcommands: `issue` prints the token; `verify` prints the claims as JSON, or th
 stderr; `revoke` records the `jti` in `--revocations` (a JSON list) so a later `verify` in
 a different process sees the revocation. Exit codes: 0 ok, 1 rejected token, 2 config error.
 
+`verify` requires the `--revocations` file to exist: a missing file is a config error
+(exit 2), not an empty revocation set, because silently treating it as empty would re-enable
+every revoked `jti` after a typo or a deleted file. `revoke` creates the file when it is
+absent and replaces it atomically (sibling temp file plus `os.replace`), so a crash mid-write
+leaves the previous list intact rather than truncating it.
+
+The CLI inherits the same limitation: `issue` mints a token for whatever `--client-id` it is
+given. Anyone who can run the CLI against the key can mint any registered client's token.
+`--token` is a bearer credential on the command line, so it is visible in `ps` and in shell
+history for the token's lifetime; keep the lifetime short and prefer a wrapper that does not
+echo the argument if that matters in your environment.
+
 ## What this does not prove
 
-- No OAuth 2.0 conformance or interoperability with a real authorisation server.
-- No attested workload identity. The client credential is a shared secret; SPIFFE/SPIRE
+- No client authentication and no attested workload identity. There is no client secret in
+  this package: `client_id` is asserted by the caller, as described above. SPIFFE/SPIRE
   exists for attested SVIDs, and this package is not that.
+- No OAuth 2.0 conformance or interoperability with a real authorisation server.
 - No protection against a compromised broker host: the signing key lives there.
 - Revocation is a per-broker in-memory set (optionally a JSON file via the CLI); there is no
   distributed revocation propagation.

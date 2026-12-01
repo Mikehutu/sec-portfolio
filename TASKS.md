@@ -329,3 +329,32 @@
 - [ ] Plan validated
 - [x] `pytest -q tests/test_auth_broker.py` exits 0
 - [ ] Merged to main
+
+### Module: `s07-auth-broker` (security-round remediation)
+
+- [x] Read docs/plans/s07-auth-broker.md
+- [x] Confirm target files:
+      src/sec_portfolio/authbroker/__init__.py,
+      src/sec_portfolio/authbroker/README.md,
+      src/sec_portfolio/authbroker/__main__.py,
+      src/sec_portfolio/authbroker/tokens.py,
+      src/sec_portfolio/authbroker/broker.py,
+      tests/test_auth_broker.py
+- [x] Implementation: compact segments are validated as canonical unpadded base64url before
+      the HMAC is computed — non-ASCII, `+`/`/` and non-zero trailing bits are `MALFORMED`,
+      so untrusted input can no longer escape as `UnicodeEncodeError` and a respelled token
+      can no longer verify as a second spelling of one credential
+- [x] Implementation: the README no longer claims client authentication; `issue` trusts the
+      caller's `client_id` assertion and there is no client secret, so the false credential
+      claim was replaced by a "Does not authenticate the client" section plus a CLI limit
+- [x] Implementation: the CLI no longer fails open on revocation (a missing `--revocations`
+      file is a config error for `verify`, and `revoke` installs the list atomically with
+      `os.replace`); a `crit` header member is rejected `MALFORMED` per RFC 8725 §3.1
+- [x] Tests: non-ASCII head/body/signature segments, a `+`/`/` respelled body and a
+      non-canonical signature segment each fail `MALFORMED`; a missing revocation file exits
+      2 and `revoke` leaves no partial file; 59 cases in `tests/test_auth_broker.py`
+
+**Module Checkpoint:**
+- [ ] Plan validated
+- [x] `pytest -q tests/test_auth_broker.py` exits 0
+- [ ] Merged to main
