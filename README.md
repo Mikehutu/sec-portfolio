@@ -7,7 +7,7 @@ required to verify. Built slice by slice with `sdd-factory` on a local model.
 
 | # | Slice | Package | Status |
 |---|---|---|---|
-| 1 | s01-log-triage | logtriage | shipped |
+| 1 | s01-log-triage | logtriage | merged |
 | 4 | s04-mcp-guard | mcpguard | planned |
 | 8 | s08-code-auditor | codeaudit | planned |
 | 7 | s07-auth-broker | authbroker | planned |
