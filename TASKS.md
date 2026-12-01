@@ -11,9 +11,9 @@
 - [x] Tests: planted beacon found, benign day clean
 
 **Module Checkpoint:**
-- [ ] Plan validated
+- [x] Plan validated
 - [x] `pytest -q tests/test_log_triage.py` exits 0
-- [ ] Merged to main
+- [x] Merged to main
 
 ### Module: `s04-mcp-guard`
 
