@@ -306,3 +306,22 @@
 - [x] Plan validated
 - [x] `pytest -q tests/test_mcp_guard.py` exits 0
 - [x] Merged to main
+
+### Module: `s07-auth-broker`
+
+
+- [x] Read docs/plans/s07-auth-broker.md
+- [x] Confirm target files:
+      src/sec_portfolio/authbroker/__init__.py,
+      src/sec_portfolio/authbroker/README.md,
+      src/sec_portfolio/authbroker/__main__.py,
+      src/sec_portfolio/authbroker/tokens.py,
+      src/sec_portfolio/authbroker/broker.py,
+      tests/test_auth_broker.py
+- [x] Implementation: client credentials, scoped JWT, revocation, least privilege
+- [x] Tests: valid accepted, expired rejected, revoked rejected
+
+**Module Checkpoint:**
+- [ ] Plan validated
+- [x] `pytest -q tests/test_auth_broker.py` exits 0
+- [ ] Merged to main

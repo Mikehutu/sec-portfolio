@@ -10,7 +10,7 @@ required to verify. Built slice by slice with `sdd-factory` on a local model.
 | 1 | s01-log-triage | logtriage | merged |
 | 4 | s04-mcp-guard | mcpguard | merged |
 | 8 | s08-code-auditor | codeaudit | in review |
-| 7 | s07-auth-broker | authbroker | planned |
+| 7 | s07-auth-broker | authbroker | in review |
 | 2 | s02-mutation-fuzzer | fuzz | planned |
 | 3 | s03-crescendo | crescendo | planned |
 | 5 | s05-ir-agent | ir | planned |
@@ -78,6 +78,25 @@ are reported with a rule ID and line (`eval`, `exec`, `compile`, `os.system`,
 declared/allowlisted import and a `sec-portfolio:origin` property recording the trust
 decision. Exit codes: 0 clean, 1 findings, 2 unreadable file. Contract, rules and limits:
 src/sec_portfolio/codeaudit/README.md.
+
+## authbroker (slice s07)
+
+```bash
+PYTHONPATH=src .venv/bin/python -m sec_portfolio.authbroker \
+    --clients clients.json --key-file key.hex \
+    --audience aud-sec-portfolio --issuer iss-sec-portfolio \
+    issue --client-id worker --scope logs:read
+```
+
+An OAuth2 client-credentials broker for machine clients: it mints a scoped HS256 JWT with a
+hard 300-second lifetime (a longer request fails with `TTL_EXCEEDED`, never silently
+clamped), verifies `alg`, signature, `aud`, `iss` and `exp` on every call, and revokes by
+`jti`. Least privilege is enforced twice — at issuance against the client registry and at
+verification against the route's required scope. Rejections carry one closed code:
+`EXPIRED`, `REVOKED`, `BAD_SIGNATURE`, `ALG_NOT_ALLOWED`, `AUD_MISMATCH`, `SCOPE_DENIED`,
+`TTL_EXCEEDED` or `MALFORMED`. Subcommands `issue`, `verify`, `revoke`; exit codes 0 ok,
+1 rejected token, 2 config error. Contract, conventions and limits:
+src/sec_portfolio/authbroker/README.md.
 
 ## Honest notes
 

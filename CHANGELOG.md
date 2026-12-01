@@ -1,5 +1,43 @@
 # Changelog
 
+## Unreleased — s07-auth-broker
+
+### Added
+
+- `sec_portfolio.authbroker`: an OAuth2 client-credentials broker issuing scoped HS256
+  JWTs. `Broker(clients, signing_key, audience, issuer, now=...)` mints a token per
+  `issue(client_id, requested_scope, ttl_seconds=300)`, verifies it with
+  `verify(token, required_scope) -> Claims`, and revokes by `jti` with an idempotent
+  `revoke`. Least privilege is enforced twice: at issuance against the client registry and
+  at verification against the route requirement.
+- Closed error codes (`CODES`): `EXPIRED`, `REVOKED`, `BAD_SIGNATURE`, `ALG_NOT_ALLOWED`,
+  `AUD_MISMATCH`, `SCOPE_DENIED`, `TTL_EXCEEDED`, `MALFORMED`. `TokenError` refuses any
+  code outside the set.
+- Hard 300-second lifetime cap enforced at issuance (`TTL_EXCEEDED` for `ttl_seconds`
+  outside `1..300`) and again at verification (a validly signed token claiming a longer
+  window is rejected). `alg` is pinned to `HS256` before the signature is checked, so
+  `alg: none` reports `ALG_NOT_ALLOWED`; HMAC comparison is constant-time. `aud`, `iss`
+  and `exp` are validated on every call — there is no unsafe mode.
+- Strict compact-JWS parsing: padded segments, duplicate JSON members, non-JSON segments
+  and missing/mistyped claims are `MALFORMED`. The signing key is caller-supplied
+  (constructor or `AUTHBROKER_SIGNING_KEY` / `--key-file` hex), never hardcoded, and the
+  constructor refuses keys under 16 bytes.
+- CLI: `python -m sec_portfolio.authbroker [--clients ...] [--key-file ...] [--audience
+  ...] [--issuer ...] [--revocations ...] issue|verify|revoke`, exit `0` ok / `1` rejected
+  token / `2` config error.
+- Tests: 43 cases in `tests/test_auth_broker.py` with a fixed clock and fixed key — valid,
+  expired (including at the exact expiry instant), revoked, scope denied at both ends,
+  TTL cap, `alg: none` and `HS512` confusion, bad signature, tampered payload, wrong
+  audience, wrong issuer, malformed and padded tokens, duplicate members, closed code set,
+  and a CLI issue/verify/revoke round trip.
+
+### Limits
+
+- A software reference implementation, not an attested workload-identity system: the client
+  credential is a shared secret, and SPIFFE/SPIRE is cited in the package README for the
+  attested-identity case this does not cover. Revocation is a per-broker `jti` set
+  (JSON file in the CLI), with no distributed propagation.
+
 ## Unreleased — s08-code-auditor
 
 ### Added

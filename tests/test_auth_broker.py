@@ -1,0 +1,521 @@
+"""Tests for the s07 machine credential broker (offline, fixed clock, fixed key)."""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+from typing import Any
+
+import pytest
+
+from sec_portfolio.authbroker import CODES, Broker, Claims, TokenError
+from sec_portfolio.authbroker.__main__ import main as cli_main
+
+KEY = b"s07-test-signing-key-abcdefghijklmnop"[:32]
+CLIENTS = {"worker": {"logs:read", "metrics:write"}, "reader": {"logs:read"}}
+
+
+class Clock:
+    """Deterministic, injectable clock: Broker only needs a ``now`` callable."""
+
+    def __init__(self, start: float = 1_700_000_000.0) -> None:
+        self.t = start
+
+    def __call__(self) -> float:
+        return self.t
+
+    def advance(self, seconds: float) -> None:
+        self.t += seconds
+
+
+def make_broker(clock: Clock | None = None) -> Broker:
+    return Broker(
+        clients={k: set(v) for k, v in CLIENTS.items()},
+        signing_key=KEY,
+        audience="aud-sec-portfolio",
+        issuer="iss-sec-portfolio",
+        now=clock if clock is not None else Clock(),
+    )
+
+
+def b64(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+
+def forge(header: dict[str, Any], payload: dict[str, Any], key: bytes = KEY) -> str:
+    """Build a compact JWS by hand so tests can forge invalid tokens."""
+    head = b64(json.dumps(header, separators=(",", ":")).encode())
+    body = b64(json.dumps(payload, separators=(",", ":")).encode())
+    signing_input = f"{head}.{body}".encode("ascii")
+    sig = hmac.new(key, signing_input, hashlib.sha256).digest()
+    return f"{head}.{body}.{b64(sig)}"
+
+
+def payload_of(token: str) -> dict[str, Any]:
+    return json.loads(base64.urlsafe_b64decode(token.split(".")[1] + "=="))
+
+
+# ---------------------------------------------------------------- AC1: valid
+
+
+def test_valid_token_verifies_with_expected_claims() -> None:
+    clock = Clock()
+    broker = make_broker(clock)
+    token = broker.issue("worker", ["logs:read"])
+
+    claims = broker.verify(token, ["logs:read"])
+
+    assert isinstance(claims, Claims)
+    assert claims.sub == "worker"
+    assert claims.scope == frozenset({"logs:read"})
+    assert claims.aud == "aud-sec-portfolio"
+    assert claims.iss == "iss-sec-portfolio"
+    assert isinstance(claims.jti, str) and claims.jti
+    assert claims.exp - claims.iat == 300  # default hard cap
+    assert claims.iat == int(clock())
+
+
+def test_valid_token_verifies_for_subset_of_required_scope() -> None:
+    broker = make_broker()
+    token = broker.issue("worker", ["logs:read", "metrics:write"])
+
+    claims = broker.verify(token, ["logs:read"])
+
+    assert claims.scope == frozenset({"logs:read", "metrics:write"})
+
+
+def test_valid_token_with_no_required_scope_verifies() -> None:
+    broker = make_broker()
+    assert broker.verify(broker.issue("reader", ["logs:read"]), []).sub == "reader"
+
+
+def test_issued_token_is_compact_jws_with_pinned_header() -> None:
+    token = make_broker().issue("reader", ["logs:read"])
+    parts = token.split(".")
+    assert len(parts) == 3 and all(parts)
+    header = json.loads(base64.urlsafe_b64decode(parts[0] + "=="))
+    assert header == {"alg": "HS256", "typ": "JWT"}
+
+
+# -------------------------------------------------------------- AC2: expired
+
+
+def test_expired_token_rejected() -> None:
+    clock = Clock()
+    broker = make_broker(clock)
+    token = broker.issue("reader", ["logs:read"])
+
+    clock.advance(301)
+
+    with pytest.raises(TokenError) as exc:
+        broker.verify(token, ["logs:read"])
+    assert exc.value.code == "EXPIRED"
+
+
+def test_token_at_exact_expiry_is_expired() -> None:
+    clock = Clock()
+    broker = make_broker(clock)
+    token = broker.issue("reader", ["logs:read"])
+
+    clock.advance(300)  # exp <= now, RFC 7519 semantics
+
+    with pytest.raises(TokenError) as exc:
+        broker.verify(token, ["logs:read"])
+    assert exc.value.code == "EXPIRED"
+
+
+def test_short_lived_token_still_valid_before_expiry() -> None:
+    clock = Clock()
+    broker = make_broker(clock)
+    token = broker.issue("reader", ["logs:read"], ttl_seconds=10)
+
+    clock.advance(9)
+
+    claims = broker.verify(token, ["logs:read"])
+    assert claims.exp - claims.iat == 10
+
+
+# -------------------------------------------------------------- AC3: revoked
+
+
+def test_revoked_token_rejected() -> None:
+    broker = make_broker()
+    token = broker.issue("worker", ["logs:read"])
+    claims = broker.verify(token, ["logs:read"])
+
+    broker.revoke(claims.jti)
+
+    with pytest.raises(TokenError) as exc:
+        broker.verify(token, ["logs:read"])
+    assert exc.value.code == "REVOKED"
+
+
+def test_revoke_is_idempotent() -> None:
+    broker = make_broker()
+    jti = broker.verify(broker.issue("reader", ["logs:read"]), []).jti
+
+    broker.revoke(jti)
+    broker.revoke(jti)  # second revoke is not an error
+
+
+def test_revoking_unknown_jti_is_not_an_error() -> None:
+    broker = make_broker()
+    broker.revoke("no-such-jti")
+
+
+def test_revocation_only_affects_the_revoked_token() -> None:
+    broker = make_broker()
+    first = broker.issue("reader", ["logs:read"])
+    second = broker.issue("reader", ["logs:read"])
+
+    broker.revoke(broker.verify(first, []).jti)
+
+    assert broker.verify(second, ["logs:read"]).sub == "reader"
+
+
+# ---------------------------------------------------------------- AC4: scope
+
+
+def test_scope_denied_at_issuance() -> None:
+    broker = make_broker()
+
+    with pytest.raises(TokenError) as exc:
+        broker.issue("reader", ["metrics:write"])
+    assert exc.value.code == "SCOPE_DENIED"
+
+
+def test_unknown_client_denied_at_issuance() -> None:
+    broker = make_broker()
+
+    with pytest.raises(TokenError) as exc:
+        broker.issue("ghost", ["logs:read"])
+    assert exc.value.code == "SCOPE_DENIED"
+
+
+def test_scope_denied_at_verification() -> None:
+    broker = make_broker()
+    token = broker.issue("reader", ["logs:read"])
+
+    with pytest.raises(TokenError) as exc:
+        broker.verify(token, ["metrics:write"])
+    assert exc.value.code == "SCOPE_DENIED"
+
+
+def test_least_privilege_is_not_widened_by_verification() -> None:
+    broker = make_broker()
+    token = broker.issue("reader", ["logs:read"])
+
+    with pytest.raises(TokenError) as exc:
+        broker.verify(token, ["logs:read", "metrics:write"])
+    assert exc.value.code == "SCOPE_DENIED"
+
+
+# ---------------------------------------------------------- AC5: ttl / alg
+
+
+def test_ttl_or_alg_ttl_above_cap_rejected() -> None:
+    broker = make_broker()
+
+    with pytest.raises(TokenError) as exc:
+        broker.issue("reader", ["logs:read"], ttl_seconds=301)
+    assert exc.value.code == "TTL_EXCEEDED"
+
+
+def test_ttl_at_cap_accepted() -> None:
+    broker = make_broker()
+    claims = broker.verify(broker.issue("reader", ["logs:read"], ttl_seconds=300), [])
+    assert claims.exp - claims.iat == 300
+
+
+def test_non_positive_ttl_rejected() -> None:
+    broker = make_broker()
+
+    with pytest.raises(TokenError) as exc:
+        broker.issue("reader", ["logs:read"], ttl_seconds=0)
+    assert exc.value.code == "TTL_EXCEEDED"
+
+
+def test_ttl_or_alg_alg_none_rejected() -> None:
+    broker = make_broker()
+    payload = payload_of(broker.issue("reader", ["logs:read"]))
+    unsigned = forge({"alg": "none", "typ": "JWT"}, payload)
+    unsigned = unsigned.rsplit(".", 1)[0] + "."  # alg none carries an empty signature
+
+    with pytest.raises(TokenError) as exc:
+        broker.verify(unsigned, ["logs:read"])
+    assert exc.value.code == "ALG_NOT_ALLOWED"
+
+
+def test_alg_hs512_rejected() -> None:
+    broker = make_broker()
+    payload = payload_of(broker.issue("reader", ["logs:read"]))
+    confused = forge({"alg": "HS512", "typ": "JWT"}, payload)
+
+    with pytest.raises(TokenError) as exc:
+        broker.verify(confused, ["logs:read"])
+    assert exc.value.code == "ALG_NOT_ALLOWED"
+
+
+# ------------------------------------------------- signature / claim checks
+
+
+def test_bad_signature_rejected() -> None:
+    broker = make_broker()
+    token = broker.issue("reader", ["logs:read"])
+    head, body, sig = token.split(".")
+    tampered = f"{head}.{body}.{b64(b'not-the-signature')}"
+
+    with pytest.raises(TokenError) as exc:
+        broker.verify(tampered, ["logs:read"])
+    assert exc.value.code == "BAD_SIGNATURE"
+
+
+def test_token_signed_with_another_key_rejected() -> None:
+    broker = make_broker()
+    payload = payload_of(broker.issue("reader", ["logs:read"]))
+    foreign = forge({"alg": "HS256", "typ": "JWT"}, payload, key=b"x" * 32)
+
+    with pytest.raises(TokenError) as exc:
+        broker.verify(foreign, ["logs:read"])
+    assert exc.value.code == "BAD_SIGNATURE"
+
+
+def test_tampered_payload_rejected() -> None:
+    broker = make_broker()
+    head, body, sig = broker.issue("reader", ["logs:read"]).split(".")
+    payload = json.loads(base64.urlsafe_b64decode(body + "=="))
+    payload["scope"] = ["metrics:write"]
+    tampered_body = b64(json.dumps(payload).encode())
+
+    with pytest.raises(TokenError) as exc:
+        broker.verify(f"{head}.{tampered_body}.{sig}", ["logs:read"])
+    assert exc.value.code == "BAD_SIGNATURE"
+
+
+def test_wrong_audience_rejected() -> None:
+    other = Broker(
+        clients={"reader": {"logs:read"}},
+        signing_key=KEY,
+        audience="aud-other",
+        issuer="iss-sec-portfolio",
+        now=Clock(),
+    )
+    token = other.issue("reader", ["logs:read"])
+
+    with pytest.raises(TokenError) as exc:
+        make_broker().verify(token, ["logs:read"])
+    assert exc.value.code == "AUD_MISMATCH"
+
+
+def test_wrong_issuer_rejected() -> None:
+    other = Broker(
+        clients={"reader": {"logs:read"}},
+        signing_key=KEY,
+        audience="aud-sec-portfolio",
+        issuer="iss-other",
+        now=Clock(),
+    )
+    token = other.issue("reader", ["logs:read"])
+
+    with pytest.raises(TokenError) as exc:
+        make_broker().verify(token, ["logs:read"])
+    assert exc.value.code == "MALFORMED"
+
+
+def test_missing_exp_rejected() -> None:
+    broker = make_broker()
+    payload = payload_of(broker.issue("reader", ["logs:read"]))
+    del payload["exp"]
+    token = forge({"alg": "HS256", "typ": "JWT"}, payload)
+
+    with pytest.raises(TokenError) as exc:
+        broker.verify(token, ["logs:read"])
+    assert exc.value.code == "MALFORMED"
+
+
+@pytest.mark.parametrize(
+    "token",
+    [
+        "",
+        "not-a-token",
+        "a.b",
+        "a.b.c.d",
+        "!!.!!.!!",
+        "eyJhbGciOiJIUzI1NiJ9.bm90LWpzb24",
+    ],
+)
+def test_malformed_tokens_rejected(token: str) -> None:
+    with pytest.raises(TokenError) as exc:
+        make_broker().verify(token, ["logs:read"])
+    assert exc.value.code == "MALFORMED"
+
+
+def test_duplicate_claim_members_rejected() -> None:
+    broker = make_broker()
+    payload = payload_of(broker.issue("reader", ["logs:read"]))
+    body_json = json.dumps(payload, separators=(",", ":"))[:-1] + ',"exp":0}'
+    head = b64(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode())
+    body = b64(body_json.encode())
+    sig = b64(hmac.new(KEY, f"{head}.{body}".encode("ascii"), hashlib.sha256).digest())
+
+    with pytest.raises(TokenError) as exc:
+        broker.verify(f"{head}.{body}.{sig}", ["logs:read"])
+    assert exc.value.code == "MALFORMED"
+
+
+def test_token_with_overlong_lifetime_rejected() -> None:
+    broker = make_broker()
+    payload = payload_of(broker.issue("reader", ["logs:read"]))
+    payload["exp"] = payload["iat"] + 301
+
+    with pytest.raises(TokenError) as exc:
+        broker.verify(forge({"alg": "HS256", "typ": "JWT"}, payload), ["logs:read"])
+    assert exc.value.code == "TTL_EXCEEDED"
+
+
+def test_exp_before_iat_rejected() -> None:
+    broker = make_broker()
+    payload = payload_of(broker.issue("reader", ["logs:read"]))
+    payload["exp"] = payload["iat"] - 1
+
+    with pytest.raises(TokenError) as exc:
+        broker.verify(forge({"alg": "HS256", "typ": "JWT"}, payload), ["logs:read"])
+    assert exc.value.code == "MALFORMED"
+
+
+def test_padded_base64_segment_rejected() -> None:
+    broker = make_broker()
+    token = broker.issue("reader", ["logs:read"])
+    head, body, sig = token.split(".")
+    # A JWS compact segment is unpadded. Padding the signature decodes to the same
+    # bytes, so accepting it would give two strings for one credential — a
+    # canonicalisation hazard, not just a parse failure.
+    with pytest.raises(TokenError) as exc:
+        broker.verify(f"{head}.{body}.{sig}=", ["logs:read"])
+    assert exc.value.code == "MALFORMED"
+
+
+# ------------------------------------------------------------- error codes
+
+
+def test_error_codes_are_closed() -> None:
+    assert CODES == {
+        "EXPIRED",
+        "REVOKED",
+        "BAD_SIGNATURE",
+        "ALG_NOT_ALLOWED",
+        "AUD_MISMATCH",
+        "SCOPE_DENIED",
+        "TTL_EXCEEDED",
+        "MALFORMED",
+    }
+    for code in CODES:
+        assert TokenError(code).code == code
+
+
+def test_unknown_error_code_rejected() -> None:
+    with pytest.raises(ValueError):
+        TokenError("NOT_A_CODE")
+
+
+def test_broker_rejects_empty_signing_key() -> None:
+    with pytest.raises(ValueError):
+        Broker(clients={"reader": {"logs:read"}}, signing_key=bytes(0), audience="a", issuer="i")
+
+
+def test_issuance_does_not_mutate_client_registry() -> None:
+    registry = {"reader": {"logs:read"}}
+    broker = Broker(clients=registry, signing_key=KEY, audience="a", issuer="i", now=Clock())
+    broker.issue("reader", ["logs:read"])
+    assert registry == {"reader": {"logs:read"}}
+
+
+# ------------------------------------------------------------------- CLI
+
+
+def test_cli_issue_verify_revoke_round_trip(tmp_path, capsys) -> None:
+    clients = tmp_path / "clients.json"
+    clients.write_text(json.dumps({"reader": ["logs:read"]}), encoding="utf-8")
+    key = tmp_path / "key.hex"
+    key.write_text(KEY.hex(), encoding="utf-8")
+    revocations = tmp_path / "revoked.json"
+
+    base = [
+        "--clients",
+        str(clients),
+        "--key-file",
+        str(key),
+        "--audience",
+        "aud-sec-portfolio",
+        "--issuer",
+        "iss-sec-portfolio",
+        "--revocations",
+        str(revocations),
+    ]
+
+    assert cli_main([*base, "issue", "--client-id", "reader", "--scope", "logs:read"]) == 0
+    token = capsys.readouterr().out.strip()
+
+    assert cli_main([*base, "verify", "--token", token, "--required-scope", "logs:read"]) == 0
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["sub"] == "reader"
+    assert printed["scope"] == ["logs:read"]
+
+    assert cli_main([*base, "revoke", "--jti", printed["jti"]]) == 0
+    assert cli_main([*base, "verify", "--token", token, "--required-scope", "logs:read"]) == 1
+    err = capsys.readouterr().err
+    assert "REVOKED" in err
+
+
+def test_cli_verify_reports_scope_denied(tmp_path, capsys) -> None:
+    clients = tmp_path / "clients.json"
+    clients.write_text(json.dumps({"reader": ["logs:read"]}), encoding="utf-8")
+    key = tmp_path / "key.hex"
+    key.write_text(KEY.hex(), encoding="utf-8")
+
+    base = [
+        "--clients",
+        str(clients),
+        "--key-file",
+        str(key),
+        "--audience",
+        "aud-sec-portfolio",
+        "--issuer",
+        "iss-sec-portfolio",
+    ]
+    assert cli_main([*base, "issue", "--client-id", "reader", "--scope", "logs:read"]) == 0
+    token = capsys.readouterr().out.strip()
+
+    assert cli_main([*base, "verify", "--token", token, "--required-scope", "metrics:write"]) == 1
+    assert "SCOPE_DENIED" in capsys.readouterr().err
+
+
+def test_cli_ttl_above_cap_exits_nonzero(tmp_path, capsys) -> None:
+    clients = tmp_path / "clients.json"
+    clients.write_text(json.dumps({"reader": ["logs:read"]}), encoding="utf-8")
+    key = tmp_path / "key.hex"
+    key.write_text(KEY.hex(), encoding="utf-8")
+
+    rc = cli_main(
+        [
+            "--clients",
+            str(clients),
+            "--key-file",
+            str(key),
+            "--audience",
+            "a",
+            "--issuer",
+            "i",
+            "issue",
+            "--client-id",
+            "reader",
+            "--scope",
+            "logs:read",
+            "--ttl",
+            "301",
+        ]
+    )
+    assert rc == 1
+    assert "TTL_EXCEEDED" in capsys.readouterr().err
