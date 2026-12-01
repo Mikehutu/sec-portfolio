@@ -1,11 +1,10 @@
-<!-- harness-stamp: e76d9393c937718433325c4be690ca89271aa72114c65a110d01a664579d9b5e version: 0.27.0 validated=98a0c4a -->
+<!-- harness-stamp: e76d9393c937718433325c4be690ca89271aa72114c65a110d01a664579d9b5e version: 0.27.0 validated=7d354da -->
 
 # Security Audit Report: `s07-auth-broker`
 
 - **Branch**: `slice/s07-auth-broker`
-- **Verdict**: **FAIL**
-- **Status**: FAILED (Merge blocked)
-- **Cause**: explicit VERDICT: FAIL (the security model found a CRITICAL/HIGH risk; read the findings, not this label)
+- **Verdict**: **PASS**
+- **Status**: PASSED (Safe to merge)
 
 ## 1. Static Secret Scan
 - ✅ Zero hardcoded secrets, credentials, or private keys detected.
@@ -15,30 +14,24 @@
 
 ## 3. LLM Security Review Findings
 
-No injected context covers this diff: the [fabric] entries this turn are research-backlog findings and the sec-portfolio single-model waiver (process, not code), so nothing there answers or informs the s07 review. Auditing the diff only, as the skill requires — no repo exploration, no test run.
+No injected context covers the s07-auth-broker diff (the [fabric] entries are unrelated research/ops notes). Proceeding with a review of the diff as supplied.
 
 FINDINGS:
 
-- HIGH src/sec_portfolio/authbroker/__main__.py:64-65 — `if path is None:` / `return set()` — when `--revocations` is omitted entirely, `_load_revocations` returns the empty set that the docstring three lines above calls out as the hazard ("treating an absent file as an empty set would silently re-enable every revoked `jti`"). `verify` then runs with an empty revocation set and exits 0 on a token whose `jti` was revoked by a previous `revoke --revocations r.json` run. The security-round fix covers an absent *file* (`raise ValueError(... does not exist)`, exit 2) but not an absent *flag*, so the fail-open path the CHANGELOG claims closed is still reachable by leaving the argument off. This is broken access control on a revocation control, not a cosmetic gap.
+- MEDIUM src/sec_portfolio/authbroker/__main__.py:125 — `lock_path = Path(path + ".lock")` — the mutex is keyed on the literal path string. Two `revoke` writers that reach the same revocation file through different names (`r.json` vs `../dir/r.json`, a symlink alias, a bind mount) acquire different lock files, so the read-modify-write at lines 128-130 can still lose an update. This contradicts the README claim "concurrent `revoke` writers are serialised by an exclusive lock, so no revocation is silently lost". Lock `Path(path).resolve() + ".lock"` (or flock the revocation file itself) so the lock identity tracks the inode, not the spelling.
 
-- HIGH src/sec_portfolio/authbroker/__main__.py:163 — `if args.revocations is not None:` — `revoke --jti X` without `--revocations` calls `broker.revoke(X)` on an in-process set, skips `_save_revocations`, and falls through to `return EXIT_OK`. The process exits immediately, so the revocation has zero lifetime: the operator gets success (exit 0) for a revocation that is discarded, and the next `verify` accepts the token. A security control that reports success while doing nothing is a fail-open, and it contradicts the README's "`revoke` records the `jti` in `--revocations` ... so a later `verify` in a different process sees the revocation" without warning that omitting the flag makes `revoke` a no-op.
+- LOW src/sec_portfolio/authbroker/__main__.py:128 — `revoked = _load_revocations(path, allow_missing=True)` — a malformed/unparseable revocation file raises `ValueError` from here, which is not caught by the config-error handler at lines 202-204 (that try block already returned) nor by the dispatch handler at lines 222-227 (`TokenError`/`OSError` only). `revoke` therefore exits 1 ("rejected token") with a traceback instead of exit 2 ("config error"). Fails closed, but breaks the documented exit-code contract.
 
-- MEDIUM src/sec_portfolio/authbroker/__main__.py:85 — `staging = target.with_name(f"{target.name}.tmp")` — `os.replace` buys crash atomicity but not isolation. Both concurrent revokes read the same list, each adds its own `jti`, and the last writer installs its snapshot, dropping the other's revocation; the staging path is a fixed `*.tmp` name shared by every writer, so two runs can also interleave into one truncated file before either renames. The result is either a lost revocation (revoked credential verifies again) or a corrupt file that makes the next `verify` exit 2. CHANGELOG lists "two concurrent `revoke` runs overwrote each other" under Fixed; `os.replace` does not fix that, only the truncation half. Needs a lock or a unique staging name plus a re-read before write.
+- LOW src/sec_portfolio/authbroker/__main__.py:44 — `if mode & 0o077:` — a group/world-readable key file is detected but the CLI proceeds, warning only. The key is the trust anchor for every minted token, so this is a real exposure. It matches the README's stated behaviour ("warned about, not ignored"), so it is a documented tradeoff rather than a claim mismatch — recorded for the operator to decide, not a blocker.
 
-- LOW src/sec_portfolio/authbroker/__main__.py:32 — `raw = Path(key_file).read_text(encoding="ascii").strip()` — the signing key file is read with no permission check or warning, so a group/world-readable key is accepted silently. The key is the entire trust anchor for every token this broker mints.
+SCOPE NOTES (gap, not a fail):
 
-Scope notes (not findings):
+- The diff is truncated mid-file in src/sec_portfolio/authbroker/tokens.py (cut inside `CODES`). `decode()` and `encode()` are the actual enforcement points for every core control the README asserts — `alg` pinning before signature check, constant-time HMAC comparison, canonical base64url validation (alphabet, padding, trailing bits), duplicate-member rejection, `crit` rejection, and claim-shape validation. broker.py:134 `payload = decode(token, self._signing_key)` delegates all of it, so none of those controls could be audited in this pass. The broker layer itself only re-checks `aud`, `iss`, lifetime, `exp`, revocation and scope on an already-validated payload.
+- `issue` performs no client authentication: `broker.py:79` `allowed = self._clients.get(client_id)` trusts the caller's asserted `client_id`. The README states this explicitly under "Does not authenticate the client", so it is a documented limitation, not an unsupported capability claim (the earlier false claim was removed in this diff).
+- `--token` as a CLI argument is documented in the README as visible in `ps`/shell history.
+- No pickle/yaml, no shell, no SQL, no `eval`; every untrusted value (`client_id`, scope, `jti`, token segments) reaches only JSON encoding or `decode()`, so no injection path is visible in the audited portion.
 
-- tests/test_auth_broker.py is truncated mid-file in the supplied diff (cut at the `forge(...)` helper). Judged only the visible portion; the 59 claimed cases are not verifiable from what was provided.
-- `issue` trusting the caller's `client_id` with no client secret is a real limitation, but the package README and CHANGELOG now state it explicitly ("Does not authenticate the client", CLI limitation included). Code and documentation agree, so this is a disclosed design boundary, not a false security claim.
-- `--token` on the command line being visible in `ps`/shell history is disclosed in the README CLI section; recorded as accepted, not a finding.
-- `KEY=b"s07-...32]` in the test module is a synthetic fixture, consistent with the repo rule that fixtures are synthetic and committed.
-- Library core is clean on the points I could quote: `alg` pinned before signature with `crit` rejected, HMAC via `hmac.compare_digest`, every segment canonicalised before `_mac` (closing the `UnicodeEncodeError` escape), duplicate JSON members rejected, `bool` rejected for `iat`/`exp`, `exp - now` bounded so a future `iat` cannot extend effective lifetime, no pickle/yaml, no hardcoded key outside the test fixture.
+VERDICT: PASS
 
-VERDICT: FAIL
-
-session_id: local-1d61e91e9e513b130b3c82f94a81454a5184a3d44f1e86a2045d61933a7bff1c
-
-
-Verdict FAIL: explicit VERDICT: FAIL (the security model found a CRITICAL/HIGH risk; read the findings, not this label)
+session_id: local-1cfde28c881846e432505b67d7d2841b85f4ad2f8fb8efff0e99cef0a1874c46
 
