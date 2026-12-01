@@ -207,8 +207,12 @@ def _outside_workspace(root: Path, value: str) -> bool:
     # classification must run on the string the tool would act on, not on the
     # literal escapes. Decoding first closes the `%66ile:///etc/passwd` gap where
     # the encoded spelling dodged the scheme check and then normalised to a
-    # relative path under the workspace root.
-    text = _decode_percent(text)
+    # relative path under the workspace root. Stripping again afterwards closes
+    # the `%20/etc/passwd` variant, where decoding introduces leading whitespace
+    # that defeats the absolute-path test.
+    text = _decode_percent(text).strip()
+    if not text:
+        return False
     if _DRIVE_PATH_RE.match(text):
         return True  # a Windows absolute path is outside a POSIX workspace root
     scheme = _SCHEME_RE.match(text)
@@ -224,6 +228,10 @@ def _outside_workspace(root: Path, value: str) -> bool:
             if host.lower() not in ("", "localhost"):
                 return True  # a remote file URI cannot be proven local
         path = remainder or "/"
+        if not path.startswith(("/", "~")):
+            # `file:etc/passwd` names a path relative to the tool's CWD, not to
+            # the workspace root, so it cannot be proven contained.
+            return True
     else:
         path = text
 

@@ -171,10 +171,13 @@ def test_escalation_percent_encoded_file_scheme_denied(tmp_path):
         "%66ile:///etc/passwd",
         "%66ile:/etc/passwd",
         "%66ile://localhost/etc/shadow",
+        "%20/etc/passwd",
+        "%09file:///etc/passwd",
+        "file:etc/passwd",
     ):
         response = guard.handle(call("fs.read", {"path": value}), "agent-a")
         assert reason_of(response) == "PRIV_ESCALATION", value
-    assert len(records(audit)) == 3
+    assert len(records(audit)) == 6
 
 
 def test_escalation_shell_name_in_arguments_denied(tmp_path):
