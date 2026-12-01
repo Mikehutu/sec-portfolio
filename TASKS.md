@@ -256,3 +256,28 @@
 - [x] Plan validated
 - [x] `pytest -q tests/test_mcp_guard.py` exits 0
 - [ ] Merged to main
+
+### Module: `s04-mcp-guard` (security remediation)
+
+- [x] Read docs/plans/s04-mcp-guard.md
+- [x] Confirm target files:
+      src/sec_portfolio/mcpguard/__init__.py,
+      src/sec_portfolio/mcpguard/README.md,
+      src/sec_portfolio/mcpguard/__main__.py,
+      src/sec_portfolio/mcpguard/policy.py,
+      src/sec_portfolio/mcpguard/proxy.py,
+      tests/test_mcp_guard.py,
+      tests/fixtures/mcp/
+- [x] Implementation: every RFC 8089 `file:` spelling is normalised to the path it names
+      before the containment check; embedded NUL and recursion-limit input deny
+      SCHEMA_INVALID instead of escaping `handle` with zero audit records; credential rule
+      widened to `passwd`, `credential`, `cookie`, `authorization`, `bearer`, `auth`,
+      `x-auth`; the CLI no longer defaults a missing identity; escalation detail no longer
+      echoes the offending value; audit opened `O_APPEND | O_NOFOLLOW` at `0600`
+- [x] Tests: `file:///etc/passwd`, `file:///C:/Windows/win.ini`, NUL byte, deep nesting,
+      credential-shaped keys and symlinked audit path each deny with exactly one record
+
+**Module Checkpoint:**
+- [x] Plan validated
+- [x] `pytest -q tests/test_mcp_guard.py` exits 0
+- [ ] Merged to main

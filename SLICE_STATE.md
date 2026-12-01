@@ -103,3 +103,19 @@
 ## builder — 2026-12-01T01:56:48+00:00
 - slice: s04-mcp-guard
 - builder passed (prompt ~1917 tokens est)
+
+## verify — 2026-12-01T01:56:48+00:00
+- slice: s04-mcp-guard
+- verify hook passed
+
+## lint_guard — 2026-12-01T01:56:48+00:00
+- slice: s04-mcp-guard
+- lint guard passed
+
+## validation — 2026-12-01T02:01:57+00:00
+- slice: s04-mcp-guard
+- validator verdict PASS ('│ cache/scratch/s04_probe.py\n│ @@ -1,71 +1,132 @@\n│ -"""Read-only validator prob'…)
+
+## builder — 2026-12-01T02:28:40+00:00
+- slice: s04-mcp-guard
+- builder passed (prompt ~1800 tokens est)
