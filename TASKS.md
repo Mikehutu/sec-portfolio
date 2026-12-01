@@ -38,7 +38,7 @@
 **Module Checkpoint:**
 - [x] Plan validated
 - [x] `pytest -q tests/test_mcp_guard.py` exits 0
-- [ ] Merged to main
+- [x] Merged to main
 
 ### Module: `s08-code-auditor`
 
@@ -255,7 +255,7 @@
 **Module Checkpoint:**
 - [x] Plan validated
 - [x] `pytest -q tests/test_mcp_guard.py` exits 0
-- [ ] Merged to main
+- [x] Merged to main
 
 ### Module: `s04-mcp-guard` (security remediation)
 
@@ -280,7 +280,7 @@
 **Module Checkpoint:**
 - [x] Plan validated
 - [x] `pytest -q tests/test_mcp_guard.py` exits 0
-- [ ] Merged to main
+- [x] Merged to main
 
 ### Module: `s04-mcp-guard` (security-round remediation)
 
@@ -305,4 +305,4 @@
 **Module Checkpoint:**
 - [x] Plan validated
 - [x] `pytest -q tests/test_mcp_guard.py` exits 0
-- [ ] Merged to main
+- [x] Merged to main
