@@ -91,17 +91,8 @@
       src/sec_portfolio/fuzz/engine.py,
       tests/test_mutation_fuzzer.py,
       tests/fixtures/fuzz/
-- [x] Implementation: mutation engine (`flip`, `interesting`, `arithmetic`, `splice` stages), a
-      typed `Crash` oracle that separates the seeded bug from ordinary `ValueError` input, a
-      `FuzzRun`/`CrashRecord` report, an optional LLM edge-case channel with counted parse
-      failures, a `ddmin` minimiser with an enforced 1-minimal postcondition, and the bundled
-      synthetic frame decoder with one seeded boundary bug (declared length >= `FRAME` reads the
-      checksum past the zero-padded buffer)
-- [x] Tests: the seeded crash is found by the deterministic stages inside 5,000 iterations
-      (worst first hit 48 across five RNG seeds), the minimised reproducer is strictly shorter
-      and 1-minimal, a scripted proposal is consumed and counted while a malformed reply is
-      counted without aborting, and a non-target `ValueError` is never recorded as a crash; 29
-      cases in `tests/test_mutation_fuzzer.py`
+- [x] Implementation: mutation stages (`flip`, `interesting`, `arithmetic`, `splice`), typed `Crash` oracle, `FuzzRun`/`CrashRecord` report, optional LLM edge-case channel with counted parse failures, `ddmin` minimiser with a 1-minimal postcondition, bundled synthetic frame decoder with one seeded boundary bug.
+- [x] Tests: seeded crash found inside 5,000 iterations (worst first hit 48 across five RNG seeds), minimised reproducer strictly shorter and 1-minimal, scripted proposal consumed and counted, malformed reply counted without aborting, non-target `ValueError` never recorded as a crash; 29 cases in `tests/test_mutation_fuzzer.py`.
 
 **Module Checkpoint:**
 - [ ] Plan validated
