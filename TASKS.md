@@ -36,7 +36,7 @@
 - [x] Tests: escalation denied with one PRIV_ESCALATION record
 
 **Module Checkpoint:**
-- [ ] Plan validated
+- [x] Plan validated
 - [x] `pytest -q tests/test_mcp_guard.py` exits 0
 - [ ] Merged to main
 
