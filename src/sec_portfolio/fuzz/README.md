@@ -84,7 +84,7 @@ non-crashing input is returned unchanged.
 - On the committed seed corpus (`tests/fixtures/fuzz/`) the deterministic stages find the seeded
   crash inside the 5,000-iteration budget. For the five RNG seeds tried (`1, 7, 42, 999,
   20261201`) the first crash lands at iteration 26, 14, 48, 25 and 6 respectively — the worst is
-  48, well under the budget. Pinned by `test_seeded_crash_found`.
+  48, well under the budget. Pinned by `test_finds_crash_in_seeded_bug`.
 - The minimiser returns a reproducer strictly shorter than the first crashing input and
   1-minimal under the oracle: `b"FZ\x5a"` (3 bytes) from a 13-byte crash. Pinned by
   `test_minimized_reproducer_is_strictly_shorter_and_one_minimal`.
