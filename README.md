@@ -10,7 +10,7 @@ required to verify. Built slice by slice with `sdd-factory` on a local model.
 | 1 | s01-log-triage | logtriage | merged |
 | 4 | s04-mcp-guard | mcpguard | merged |
 | 8 | s08-code-auditor | codeaudit | in review |
-| 7 | s07-auth-broker | authbroker | in review |
+| 7 | s07-auth-broker | authbroker | merged |
 | 2 | s02-mutation-fuzzer | fuzz | planned |
 | 3 | s03-crescendo | crescendo | planned |
 | 5 | s05-ir-agent | ir | planned |
