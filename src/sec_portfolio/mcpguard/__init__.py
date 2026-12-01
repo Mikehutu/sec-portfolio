@@ -4,6 +4,10 @@ The proxy owns the policy decision, not the tool execution: it validates the too
 allowlist, the argument schema, the description hash pin and the escalation rules
 before it forwards anything, and it appends exactly one audit record per call.
 
+Workspace containment is decided on the path a value *names*, not on its literal
+characters: percent-encoded spellings are decoded (bounded) and ``\\`` is treated
+as a separator, so an encoded or backslash traversal cannot slip past the rule.
+
     python -m sec_portfolio.mcpguard --policy policy.json --tools tools.json \\
         --requests requests.jsonl --audit audit.jsonl
 

@@ -299,7 +299,7 @@ class MCPGuard:
                 tool_name,
                 arguments,
                 ReasonCode.UPSTREAM_ERROR,
-                f"upstream transport raised {type(exc).__name__}: {exc}",
+                f"upstream transport raised {type(exc).__name__}",
                 code=ERR_UPSTREAM,
             )
         if not isinstance(response, Mapping):
@@ -319,7 +319,7 @@ class MCPGuard:
                 tool_name,
                 arguments,
                 ReasonCode.UPSTREAM_ERROR,
-                f"upstream error: {response['error']!r}"[:300],
+                "upstream returned an error response",
                 code=ERR_UPSTREAM,
             )
 
@@ -388,12 +388,10 @@ class MCPGuard:
         except Exception as exc:  # noqa: BLE001
             raise PolicyDenied(
                 ReasonCode.UPSTREAM_ERROR,
-                f"upstream transport raised {type(exc).__name__}: {exc}",
+                f"upstream transport raised {type(exc).__name__}",
             ) from exc
         if not isinstance(response, Mapping) or "error" in response:
-            raise PolicyDenied(
-                ReasonCode.UPSTREAM_ERROR, f"upstream tools/list failed: {response!r}"[:300]
-            )
+            raise PolicyDenied(ReasonCode.UPSTREAM_ERROR, "upstream tools/list failed")
         result = response.get("result")
         tools = result.get("tools") if isinstance(result, Mapping) else None
         if not isinstance(tools, list):
@@ -452,6 +450,13 @@ class MCPGuard:
             os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0),
             0o600,
         )
+        try:
+            # O_CREAT's mode only applies when the file is created, so a
+            # pre-existing file is tightened explicitly.
+            os.fchmod(fd, 0o600)
+        except OSError:
+            os.close(fd)
+            raise
         with os.fdopen(fd, "a", encoding="utf-8") as handle:
             handle.write(json.dumps(record, sort_keys=True) + "\n")
 

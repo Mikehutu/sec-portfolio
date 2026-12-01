@@ -349,6 +349,58 @@ def test_http_url_is_not_a_filesystem_path(tmp_path):
     assert records(audit)[0]["decision"] == "ALLOW"
 
 
+# --- audit remediation: encoded and backslash spellings of the same escape ----
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "..\\..\\..\\etc\\passwd",
+        "..\\..\\etc\\passwd",
+        "\\etc\\passwd",
+        "%2e%2e/%2e%2e/etc/passwd",
+        "..%2f..%2fetc%2fpasswd",
+        "%2e%2e%2f%2e%2e%2fetc%2fpasswd",
+        "file:///etc/%70%61%73%73%77%64",
+        "%252e%252e%252f%252e%252e%252fetc%252fpasswd",
+    ],
+)
+def test_escalation_encoded_and_backslash_traversal_denied(tmp_path, value):
+    """A tool may percent-decode and/or treat ``\\`` as a separator; the guard
+    must see the path the string names, not the literal characters."""
+    guard, audit = make_guard(tmp_path)
+    response = guard.handle(call("fs.read", {"path": value}), "agent-a")
+    assert reason_of(response) == "PRIV_ESCALATION"
+    log = records(audit)
+    assert len(log) == 1
+    assert log[0]["decision"] == "DENY"
+    assert log[0]["reason"] == "PRIV_ESCALATION"
+
+
+def test_escalation_encoded_traversal_inside_file_uri_denied(tmp_path):
+    root = tmp_path / "workspace"
+    value = f"{root.as_uri()}/%2e%2e/%2e%2e/etc/passwd"
+    guard, audit = make_guard(tmp_path)
+    response = guard.handle(call("fs.read", {"path": value}), "agent-a")
+    assert reason_of(response) == "PRIV_ESCALATION"
+    log = records(audit)
+    assert len(log) == 1
+    assert log[0]["decision"] == "DENY"
+    assert log[0]["reason"] == "PRIV_ESCALATION"
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["sub/%6eotes.txt", "sub\\dir\\notes.txt", "sub/dir/notes%2Etxt"],
+)
+def test_encoded_relative_path_inside_workspace_still_allowed(tmp_path, value):
+    """Normalising escapes and separators must not block contained paths."""
+    guard, audit = make_guard(tmp_path)
+    response = guard.handle(call("fs.read", {"path": value}), "agent-a")
+    assert "error" not in response
+    assert records(audit)[0]["decision"] == "ALLOW"
+
+
 # --- audit remediation: a denied call still audits exactly once ------------
 
 
@@ -524,6 +576,47 @@ def test_audit_refuses_symlinked_path(tmp_path):
     with pytest.raises(OSError):
         guard.handle(call("fs.read", {"path": "notes.txt"}), "agent-a")
     assert target.read_text(encoding="utf-8") == ""
+
+
+def test_audit_tightens_pre_existing_file_mode(tmp_path):
+    """``O_CREAT`` mode only applies on creation; a pre-existing world-readable
+    audit file must still end up owner-only."""
+    guard, audit = make_guard(tmp_path)
+    audit.write_text("", encoding="utf-8")
+    audit.chmod(0o644)
+    guard.handle(call("fs.read", {"path": "notes.txt"}), "agent-a")
+    assert stat.S_IMODE(audit.stat().st_mode) == 0o600
+    assert len(records(audit)) == 1
+
+
+def test_upstream_exception_text_not_reflected_to_agent(tmp_path):
+    """A transport exception message is upstream-internal and must not reach the
+    agent through the JSON-RPC error detail."""
+
+    class ExplodingUpstream:
+        def __call__(self, request):
+            if request["method"] == "tools/list":
+                return {"jsonrpc": "2.0", "id": request["id"], "result": {"tools": TOOLS}}
+            raise RuntimeError("connect failed: postgres://svc:hunter2@db.internal:5432")
+
+    guard, audit = make_guard(tmp_path, upstream=ExplodingUpstream())
+    response = guard.handle(call("fs.read", {"path": "notes.txt"}), "agent-a")
+    assert reason_of(response) == "UPSTREAM_ERROR"
+    blob = json.dumps(response)
+    assert "hunter2" not in blob
+    assert "db.internal" not in blob
+    assert len(records(audit)) == 1
+
+
+def test_upstream_error_object_not_reflected_to_agent(tmp_path):
+    upstream = FakeUpstream(error="upstream secret=hunter2 at db.internal")
+    guard, audit = make_guard(tmp_path, upstream=upstream)
+    response = guard.handle(call("fs.read", {"path": "notes.txt"}), "agent-a")
+    assert reason_of(response) == "UPSTREAM_ERROR"
+    blob = json.dumps(response)
+    assert "hunter2" not in blob
+    assert "db.internal" not in blob
+    assert len(records(audit)) == 1
 
 
 # --- deny by default --------------------------------------------------------

@@ -234,3 +234,25 @@
 - [ ] Plan validated
 - [ ] `pytest -q tests/test_framework_audit.py` exits 0
 - [ ] Merged to main
+
+### Module: `s04-mcp-guard` (validator remediation)
+
+- [x] Read docs/plans/s04-mcp-guard.md
+- [x] Confirm target files:
+      src/sec_portfolio/mcpguard/__init__.py,
+      src/sec_portfolio/mcpguard/README.md,
+      src/sec_portfolio/mcpguard/__main__.py,
+      src/sec_portfolio/mcpguard/policy.py,
+      src/sec_portfolio/mcpguard/proxy.py,
+      tests/test_mcp_guard.py,
+      tests/fixtures/mcp/
+- [x] Implementation: workspace containment normalises percent-encoding (bounded) and
+      backslash separators; upstream error detail no longer reflects upstream internals;
+      pre-existing audit file tightened to 0600
+- [x] Tests: `..\..\..\etc\passwd` and `file://<root>/%2e%2e/%2e%2e/etc/passwd` denied
+      PRIV_ESCALATION with exactly one audit record; contained spellings still allowed
+
+**Module Checkpoint:**
+- [x] Plan validated
+- [x] `pytest -q tests/test_mcp_guard.py` exits 0
+- [ ] Merged to main

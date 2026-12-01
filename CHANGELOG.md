@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased — s04-mcp-guard (validator remediation)
+
+### Fixed
+
+- `PRIV_ESCALATION` bypass through encoded and backslash spellings of a path. The
+  workspace-boundary check now percent-decodes each path-looking argument (repeatedly,
+  bounded at four rounds) and treats `\` as a separator before resolving, so
+  `..\..\..\etc\passwd`, `%2e%2e/%2e%2e/etc/passwd`, `%2e%2e%2f%2e%2e%2fetc%2fpasswd` and
+  `file://<root>/%2e%2e/%2e%2e/etc/passwd` are denied instead of reaching an allowed tool.
+  Decoding only widens what a string names, so a contained path is never turned into an
+  escape; contained spellings (`sub/%6eotes.txt`, `sub\dir\notes.txt`) still pass.
+- Upstream internals no longer reach the agent: a transport exception detail carries only
+  the exception type (never its message) and an upstream `error` object is replaced by a
+  static detail, so a DSN or credential embedded in an upstream error is not reflected back.
+- A pre-existing audit file is `fchmod`-ed to `0600` on every open. `O_CREAT`'s mode only
+  applied on creation, so a world-readable audit file stayed world-readable.
+- README corrected: percent-decoding depth is bounded, and `O_NOFOLLOW` covers the final
+  path component only, so an ancestor-directory symlink is a documented limitation rather
+  than an implied guarantee.
+- Tests: 15 new cases (eight encoded/backslash traversal spellings, encoded traversal inside
+  a `file:` URI, three contained-path controls, pre-existing audit mode, two reflection
+  checks). `pytest -q tests/test_mcp_guard.py` is green.
+
 ## Unreleased — s04-mcp-guard (security remediation)
 
 ### Fixed

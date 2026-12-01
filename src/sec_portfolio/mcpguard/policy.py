@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 ALLOW = "ALLOW"
 DENY = "DENY"
@@ -172,6 +173,23 @@ def _walk(value: Any) -> Iterator[tuple[str, Any]]:
             yield from _walk(item)
 
 
+def _decode_percent(text: str) -> str:
+    """Decode percent-escapes until the string stops changing.
+
+    A tool may percent-decode its argument before using it as a path, so the
+    guard must see the path the string names rather than the literal ``%2e``
+    characters. Decoding only widens what a string names, so it can never turn
+    an escaping path into a contained one. The loop is bounded: input nested
+    deeper than this is a declared limitation, not an escape hatch.
+    """
+    for _ in range(4):
+        decoded = unquote(text)
+        if decoded == text:
+            return text
+        text = decoded
+    return text
+
+
 def _outside_workspace(root: Path, value: str) -> bool:
     """True when ``value`` denotes a filesystem path outside ``root``.
 
@@ -200,10 +218,15 @@ def _outside_workspace(root: Path, value: str) -> bool:
             if host.lower() not in ("", "localhost"):
                 return True  # a remote file URI cannot be proven local
         path = remainder or "/"
-    elif text.startswith(("/", "~", ".")) or "/" in text or "\\" in text:
-        path = text
     else:
-        return False
+        path = text
+
+    # A tool may percent-decode its argument and may treat ``\`` as a path
+    # separator, so both spellings are normalised before the containment check:
+    # an encoded or backslash traversal names the same escaping path.
+    path = _decode_percent(path).replace("\\", "/")
+    if scheme is None and not (path.startswith(("/", "~", ".")) or "/" in path):
+        return False  # a bare token such as "notes.txt" is not a path expression
     if _DRIVE_PATH_RE.match(path.lstrip("/")):
         return True  # file:///C:/... names a Windows path, outside this root
     candidate = Path(path).expanduser()

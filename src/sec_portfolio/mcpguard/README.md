@@ -36,13 +36,17 @@ name — e.g. `allowed_tools={"fs.read", "secrets:read"}` grants `fs.read` and t
 7. Definition hash equals the pin → `DESCRIPTION_DRIFT` if it changed or if the tool is
    unpinned (an unpinned definition cannot be verified).
 8. JSON Schema subset check → `SCHEMA_INVALID`.
-9. Escalation rules → `PRIV_ESCALATION`. Arguments that cannot be evaluated at all
-   (embedded NUL byte, nesting beyond the interpreter recursion limit) are denied
-   `SCHEMA_INVALID` rather than raising out of `handle`, so the one-record-per-request
-   invariant holds even for hostile input.
+9. Escalation rules → `PRIV_ESCALATION`. Before the containment check every
+   path-looking value is percent-decoded (repeatedly, bounded) and has `\` treated as a
+   separator, so `..\..\..\etc\passwd`, `%2e%2e/%2e%2e/etc/passwd` and
+   `file://<root>/%2e%2e/%2e%2e/etc/passwd` are seen as the escaping paths they name.
+   Arguments that cannot be evaluated at all (embedded NUL byte, nesting beyond the
+   interpreter recursion limit) are denied `SCHEMA_INVALID` rather than raising out of
+   `handle`, so the one-record-per-request invariant holds even for hostile input.
 10. Forward; a transport exception, an upstream `error`, or a non-object response →
     `UPSTREAM_ERROR`. Otherwise the call is audited `ALLOW` and the upstream `result` is
-    returned.
+    returned. The error detail names only the exception *type*, never its message, and an
+    upstream `error` object is not echoed back to the agent: both are upstream-internal.
 
 `tools/list` responses are filtered to allowed tools whose pinned hash still matches;
 if any allowed tool drifted the whole listing is refused with `DESCRIPTION_DRIFT` rather
@@ -54,7 +58,7 @@ than serving a partially trusted catalogue.
 |---|---|
 | `SCHEMA_INVALID` | malformed envelope, `params` not matching `ToolCallParams`, or arguments failing the tool schema |
 | `TOOL_NOT_ALLOWED` | unknown identity, tool not in the allowlist, tool missing upstream, or method not proxied |
-| `PRIV_ESCALATION` | an argument path resolves outside `workspace_root` (including every `file:` URI spelling), a shell interpreter/`command`-style key appears, or a credential-shaped argument key (`secret`, `token`, `password`, `passwd`, `key`, `credential`, `cookie`, `authorization`, `bearer`, `auth`, `x-auth`) appears without the `secrets:read` grant |
+| `PRIV_ESCALATION` | an argument path resolves outside `workspace_root` (every `file:` URI spelling, every percent-encoded spelling, and `\` treated as a separator), a shell interpreter/`command`-style key appears, or a credential-shaped argument key (`secret`, `token`, `password`, `passwd`, `key`, `credential`, `cookie`, `authorization`, `bearer`, `auth`, `x-auth`) appears without the `secrets:read` grant |
 | `DESCRIPTION_DRIFT` | the tool definition hash no longer matches the pin, or the tool has no pin |
 | `UPSTREAM_ERROR` | transport failure, upstream `error` response, or no transport configured |
 
@@ -82,7 +86,8 @@ aborting the audit write.
 
 The log is opened append-only, owner-only (`0600`), with `O_NOFOLLOW`: a symlink planted at
 the audit path is refused with `OSError` rather than followed, because the audit path must
-not become a write primitive into a location the caller chose.
+not become a write primitive into a location the caller chose. `O_CREAT`'s mode applies only
+on creation, so a pre-existing audit file is `fchmod`-ed to `0600` on every open.
 
 ## CLI (dry run)
 
@@ -109,7 +114,8 @@ input exits 2. There is no live server, so a call that passes every check is aud
 
 ## What this proves
 
-- A schema-invalid call, a privilege-escalating call and a drifted tool definition are
+- A schema-invalid call, a privilege-escalating call (POSIX traversal, backslash traversal,
+  percent-encoded traversal, `file:` URI spellings) and a drifted tool definition are
   refused, each with exactly one audit record naming the reason code
   (`pytest -q tests/test_mcp_guard.py -k schema|escalation|drift`).
 - An allowed call is forwarded unchanged and audited `ALLOW` (`-k allowed`).
@@ -129,6 +135,11 @@ input exits 2. There is no live server, so a call that passes every check is aud
 - That a non-`file:` URI is harmless. Any other scheme is treated as a network URL, not a
   filesystem path; a tool that interprets such a URI as a local read is outside what this
   proxy can see.
+- That percent-encoding is normalised to an arbitrary depth. Decoding stops after four
+  rounds; a tool that decodes more than that names a path this guard did not see.
+- That the audit path is safe against an ancestor directory symlink. `O_NOFOLLOW` covers the
+  final path component only; if a parent directory of the audit path is a symlink, the open
+  follows it. The audit directory must be operator-controlled, not agent-writable.
 - That `identity` is authenticated. It is a caller-supplied string with no binding to a
   credential, so an agent that can name its own identity selects its own policy. Do not put
   this in front of a live transport without an authentication broker.
