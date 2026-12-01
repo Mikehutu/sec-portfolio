@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased — s04-mcp-guard
+
+### Added
+
+- `sec_portfolio.mcpguard`: deny-by-default JSON-RPC 2.0 proxy between an agent and an MCP
+  server. `Policy(identity, allowed_tools, workspace_root, pinned)` plus a `PolicyRegistry`
+  where an unknown identity is denied, never defaulted.
+- `MCPGuard.handle(request, identity)` returns a JSON-RPC 2.0 response with `id` preserved;
+  `tools/call` and `tools/list` are the only proxied methods.
+- Argument enforcement: `ToolCallParams` (Pydantic, `extra="forbid"`) and a JSON Schema
+  subset check (`type`, `enum`, `properties`, `required`, `additionalProperties`, `items`)
+  with undeclared keys rejected unless the schema allows them.
+- Privilege-escalation rules: a path argument resolving outside `workspace_root`, a shell
+  interpreter or `command`-style argument key, and a `secret`/`token`/`password`/`key`
+  argument for a tool without the `secrets:read` grant (declared as an allowlist entry).
+- Description-hash pinning: the tool definition (name + description + input schema) is
+  hashed canonically and compared against the pin on every call; drift, including an
+  unpinned tool, is denied with `DESCRIPTION_DRIFT`. `tools/list` is filtered to allowed,
+  pinned tools and refused entirely if an allowed tool drifted.
+- Audit: exactly one appended JSONL record per handled request with `ts`, `identity`,
+  `server`, `tool`, `decision`, `reason` (closed enum `SCHEMA_INVALID`, `TOOL_NOT_ALLOWED`,
+  `PRIV_ESCALATION`, `DESCRIPTION_DRIFT`, `UPSTREAM_ERROR`) and `arg_hash`.
+- CLI `python -m sec_portfolio.mcpguard --policy --tools --requests --audit` replays a
+  JSONL request corpus through the policy; a call that passes every check is audited
+  `UPSTREAM_ERROR` because the dry run attaches no live server.
+- Synthetic fixtures `tests/fixtures/mcp/tools.json` and `requests.jsonl`; the escalation
+  fixture is denied with exactly one `PRIV_ESCALATION` record.
+
 ## Unreleased — s01-log-triage
 
 ### Added

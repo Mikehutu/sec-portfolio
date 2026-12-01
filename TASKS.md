@@ -23,8 +23,8 @@
 ### Module: `s04-mcp-guard`
 
 
-- [ ] Read docs/plans/s04-mcp-guard.md
-- [ ] Confirm target files:
+- [x] Read docs/plans/s04-mcp-guard.md
+- [x] Confirm target files:
       src/sec_portfolio/mcpguard/__init__.py,
       src/sec_portfolio/mcpguard/README.md,
       src/sec_portfolio/mcpguard/__main__.py,
@@ -32,12 +32,12 @@
       src/sec_portfolio/mcpguard/proxy.py,
       tests/test_mcp_guard.py,
       tests/fixtures/mcp/
-- [ ] Implementation: JSON-RPC proxy, schema enforcement, escalation deny, audit log
-- [ ] Tests: escalation denied with one PRIV_ESCALATION record
+- [x] Implementation: JSON-RPC proxy, schema enforcement, escalation deny, audit log
+- [x] Tests: escalation denied with one PRIV_ESCALATION record
 
 **Module Checkpoint:**
 - [ ] Plan validated
-- [ ] `pytest -q tests/test_mcp_guard.py` exits 0
+- [x] `pytest -q tests/test_mcp_guard.py` exits 0
 - [ ] Merged to main
 
 ### Module: `s08-code-auditor`

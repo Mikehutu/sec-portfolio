@@ -31,3 +31,7 @@
 ## builder — 2026-11-30T23:57:51+00:00
 - slice: s01-log-triage
 - builder passed (prompt ~1776 tokens est)
+
+## builder — 2026-12-01T00:51:48+00:00
+- slice: s04-mcp-guard
+- builder passed (prompt ~1313 tokens est)

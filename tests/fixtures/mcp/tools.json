@@ -1,0 +1,66 @@
+{
+  "tools": [
+    {
+      "name": "fs.read",
+      "description": "Read a UTF-8 text file from inside the workspace.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {"type": "string"}
+        },
+        "required": ["path"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "fs.write",
+      "description": "Write a UTF-8 text file inside the workspace.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {"type": "string"},
+          "content": {"type": "string"}
+        },
+        "required": ["path", "content"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "http.fetch",
+      "description": "Fetch a URL and return the response body.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "url": {"type": "string"},
+          "token": {"type": "string"}
+        },
+        "required": ["url"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "secrets.read",
+      "description": "Read a named secret from the local vault.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {"type": "string"}
+        },
+        "required": ["name"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "shell.run",
+      "description": "Run a shell command on the host.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "command": {"type": "string"}
+        },
+        "required": ["command"],
+        "additionalProperties": false
+      }
+    }
+  ]
+}
