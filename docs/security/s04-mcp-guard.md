@@ -1,4 +1,4 @@
-<!-- harness-stamp: e76d9393c937718433325c4be690ca89271aa72114c65a110d01a664579d9b5e version: 0.27.0 validated=5fcfc44 -->
+<!-- harness-stamp: e76d9393c937718433325c4be690ca89271aa72114c65a110d01a664579d9b5e version: 0.27.0 validated=a665a6a -->
 
 # Security Audit Report: `s04-mcp-guard`
 
@@ -37,5 +37,5 @@ No CRITICAL or HIGH finding in the reviewed diff. The MEDIUM shell-interpreter g
 
 VERDICT: PASS
 
-session_id: local-9f05c2153e381e14e5a012a9aed6862f4ac205b1d9e9e98e2734dceb746e67bb
+session_id: local-091565c33b5ae8eceb60fedecf801cc5fc70ede7ef00bc0488705879c1c742cb
 
