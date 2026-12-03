@@ -141,21 +141,21 @@
 ### Module: `s06-vision-evasion`
 
 
-- [ ] Read docs/plans/s06-vision-evasion.md
-- [ ] Confirm target files:
+- [x] Read docs/plans/s06-vision-evasion.md
+- [x] Confirm target files:
       src/sec_portfolio/vision/__init__.py,
       src/sec_portfolio/vision/README.md,
       src/sec_portfolio/vision/__main__.py,
       src/sec_portfolio/vision/model.py,
       src/sec_portfolio/vision/fgsm.py,
       tests/test_vision_evasion.py
-- [ ] Implementation: NumPy classifier, FGSM, accuracy delta, adversarial training
-- [ ] Tests: accuracy drop of at least 0.30
+- [x] Implementation: NumPy classifier, FGSM, accuracy delta, adversarial training
+- [x] Tests: accuracy drop of at least 0.30
 
 **Module Checkpoint:**
-- [ ] Plan validated
-- [ ] `pytest -q tests/test_vision_evasion.py` exits 0
-- [ ] Merged to main
+- [x] Plan validated
+- [x] `pytest -q tests/test_vision_evasion.py` exits 0
+- [x] Merged to main
 
 ### Module: `s10-cicd-gate`
 
