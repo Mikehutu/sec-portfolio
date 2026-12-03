@@ -237,3 +237,10 @@ def test_cli_malformed_events_and_blank_isolate_host_exit_two(tmp_path: Path) ->
         encoding="utf-8",
     )
     assert main(["--sample", str(MALICIOUS_FIXTURE), "--events", str(bad_type)]) == EXIT_IO_ERROR
+
+    appdata_iocs = extract_iocs(r"C:\Users\alice\AppData\Local\Temp\helper.exe")
+    assert appdata_iocs.mutex == set()
+    with pytest.raises(RuleTooWeak):
+        build_yara(appdata_iocs, "a" * 64)
+    with pytest.raises(ValueError):
+        api.isolate(123, "reason", auth_token="tok")  # type: ignore[arg-type]

@@ -220,10 +220,10 @@ class MockIsolationAPI:
             auth_token.encode("utf-8"), self.token.encode("utf-8")
         ):
             raise AuthorizationError("invalid containment authorisation token")
-        if not host_id or not host_id.strip():
-            raise ValueError("host_id must be non-empty")
-        if not reason or not reason.strip():
-            raise ValueError("reason must be non-empty")
+        if not isinstance(host_id, str) or not host_id.strip():
+            raise ValueError("host_id must be a non-empty string")
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError("reason must be a non-empty string")
 
         host_key = host_id.strip()
         ts = self.now().astimezone(UTC).isoformat().replace("+00:00", "Z")

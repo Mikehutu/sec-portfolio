@@ -19,7 +19,7 @@ _REG_KEY_RE = re.compile(
     r"(?:HKEY_LOCAL_MACHINE|HKEY_CURRENT_USER|HKEY_CLASSES_ROOT|HKEY_USERS|HKEY_CURRENT_CONFIG|"
     r"HKLM|HKCU|HKCR|HKU|HKCC)\\[^\s\"'<>|*?\x00-\x1f]+)"
 )
-_MUTEX_RE = re.compile(r"(?<![A-Za-z0-9_])((?:Global|Local)\\[A-Za-z0-9_.\-]{3,120})")
+_MUTEX_RE = re.compile(r"(?<![A-Za-z0-9_\\])((?:Global|Local)\\[A-Za-z0-9_.\-]{3,120})(?![\\])")
 _URL_RE = re.compile(r"https?://([a-zA-Z0-9.-]+)(?::\d+)?(?:/[^\s\"'<>]*)?", re.IGNORECASE)
 _DOMAIN_RE = re.compile(
     r"(?<![A-Za-z0-9_@\\/-])([a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?"
@@ -151,7 +151,11 @@ def extract_iocs(text: str) -> IOCs:
         if len(cleaned) >= 6:
             iocs.registry_key.add(cleaned)
 
-    for match in _MUTEX_RE.finditer(text):
+    # Mask Windows paths and registry keys before scanning mutexes so path segments
+    # such as AppData\Local\Temp are never mistaken for named kernel mutexes.
+    mutex_text = _WIN_PATH_RE.sub(" ", text)
+    mutex_text = _REG_KEY_RE.sub(" ", mutex_text)
+    for match in _MUTEX_RE.finditer(mutex_text):
         cleaned = _strip_trailing_punct(match.group(1))
         iocs.mutex.add(cleaned)
 
