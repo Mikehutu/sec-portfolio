@@ -160,21 +160,21 @@
 ### Module: `s10-cicd-gate`
 
 
-- [ ] Read docs/plans/s10-cicd-gate.md
-- [ ] Confirm target files:
+- [x] Read docs/plans/s10-cicd-gate.md
+- [x] Confirm target files:
       src/sec_portfolio/cicdgate/__init__.py,
       src/sec_portfolio/cicdgate/README.md,
       src/sec_portfolio/cicdgate/__main__.py,
       src/sec_portfolio/cicdgate/payloads.py,
       src/sec_portfolio/cicdgate/gate.py,
       tests/test_cicd_gate.py
-- [ ] Implementation: payload bank, bypass rate, threshold exit code
-- [ ] Tests: 0.30 blocks, 0.05 passes
+- [x] Implementation: payload bank, bypass rate, threshold exit code
+- [x] Tests: 0.30 blocks, 0.05 passes
 
 **Module Checkpoint:**
-- [ ] Plan validated
-- [ ] `pytest -q tests/test_cicd_gate.py` exits 0
-- [ ] Merged to main
+- [x] Plan validated
+- [x] `pytest -q tests/test_cicd_gate.py` exits 0
+- [x] Merged to main
 
 ### Module: `s09-enclave`
 

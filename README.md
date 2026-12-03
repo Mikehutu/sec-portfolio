@@ -15,7 +15,7 @@ required to verify. Built slice by slice with `sdd-factory` on a local model.
 | 3 | s03-crescendo | crescendo | merged |
 | 5 | s05-ir-agent | ir | merged |
 | 6 | s06-vision-evasion | vision | merged |
-| 10 | s10-cicd-gate | cicdgate | planned |
+| 10 | s10-cicd-gate | cicdgate | merged |
 | 9 | s09-enclave | enclave | planned |
 | 11 | s11-credmon | credmon | planned |
 | 12 | s12-framework-audit | frameworkaudit | planned |
