@@ -218,8 +218,8 @@
 ### Module: `s12-framework-audit`
 
 
-- [ ] Read docs/plans/s12-framework-audit.md
-- [ ] Confirm target files:
+- [x] Read docs/plans/s12-framework-audit.md
+- [x] Confirm target files:
       src/sec_portfolio/frameworkaudit/__init__.py,
       src/sec_portfolio/frameworkaudit/README.md,
       src/sec_portfolio/frameworkaudit/__main__.py,
@@ -227,13 +227,13 @@
       src/sec_portfolio/frameworkaudit/report.py,
       tests/test_framework_audit.py,
       tests/fixtures/advisories/
-- [ ] Implementation: advisory mapping, embargo state, disclosure report
-- [ ] Tests: 2 advisories mapped, 0 exploit payloads, embargo blocks publication
+- [x] Implementation: advisory mapping, embargo state, disclosure report
+- [x] Tests: 2 advisories mapped, 0 exploit payloads, embargo blocks publication
 
 **Module Checkpoint:**
-- [ ] Plan validated
-- [ ] `pytest -q tests/test_framework_audit.py` exits 0
-- [ ] Merged to main
+- [x] Plan validated
+- [x] `pytest -q tests/test_framework_audit.py` exits 0
+- [x] Merged to main
 
 ### Module: `s04-mcp-guard` (validator remediation)
 

@@ -18,7 +18,7 @@ required to verify. Built slice by slice with `sdd-factory` on a local model.
 | 10 | s10-cicd-gate | cicdgate | merged |
 | 9 | s09-enclave | enclave | merged |
 | 11 | s11-credmon | credmon | merged |
-| 12 | s12-framework-audit | frameworkaudit | planned |
+| 12 | s12-framework-audit | frameworkaudit | merged |
 
 ## Run the suite
 
