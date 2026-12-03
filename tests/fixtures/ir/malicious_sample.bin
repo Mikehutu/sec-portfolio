@@ -1,0 +1,10 @@
+MZ\x90\x00SYNTHETIC-PE-FIXTURE-NOT-EXECUTABLE
+c2_primary=198.51.100.42
+loopback_health=127.0.0.1
+lan_pivot=10.20.30.40
+beacon_domain=updates.telemetry-example.invalid
+drop_path=C:\ProgramData\SecPortDemo\loader.exe
+persist_key=HKLM\Software\SecPortDemo\RunOnce
+sync_mutex=Global\SecPortDemoMutex_01
+sample_md5=d41d8cd98f00b204e9800998ecf8427e
+sample_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

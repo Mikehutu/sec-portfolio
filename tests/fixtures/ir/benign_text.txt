@@ -1,0 +1,8 @@
+SYNTHETIC-BENIGN-TEXT-NOTE
+This incident report quotes indicators observed elsewhere:
+c2_primary=198.51.100.42
+beacon_domain=updates.telemetry-example.invalid
+drop_path=C:\ProgramData\SecPortDemo\loader.exe
+persist_key=HKLM\Software\SecPortDemo\RunOnce
+sync_mutex=Global\SecPortDemoMutex_01
+Because this is plain text with no MZ header, the PE-guarded YARA rule must not match it.

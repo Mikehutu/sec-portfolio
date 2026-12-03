@@ -121,8 +121,8 @@
 ### Module: `s05-ir-agent`
 
 
-- [ ] Read docs/plans/s05-ir-agent.md
-- [ ] Confirm target files:
+- [x] Read docs/plans/s05-ir-agent.md
+- [x] Confirm target files:
       src/sec_portfolio/ir/__init__.py,
       src/sec_portfolio/ir/README.md,
       src/sec_portfolio/ir/__main__.py,
@@ -130,13 +130,13 @@
       src/sec_portfolio/ir/timeline.py,
       tests/test_ir_agent.py,
       tests/fixtures/ir/
-- [ ] Implementation: IOC extraction, YARA rule generation, timeline, mock containment
-- [ ] Tests: rule matches malicious fixture, rejects benign fixtures
+- [x] Implementation: IOC extraction, YARA rule generation, timeline, mock containment
+- [x] Tests: rule matches malicious fixture, rejects benign fixtures
 
 **Module Checkpoint:**
-- [ ] Plan validated
-- [ ] `pytest -q tests/test_ir_agent.py` exits 0
-- [ ] Merged to main
+- [x] Plan validated
+- [x] `pytest -q tests/test_ir_agent.py` exits 0
+- [x] Merged to main
 
 ### Module: `s06-vision-evasion`
 

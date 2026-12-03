@@ -1,0 +1,5 @@
+{"timestamp": "2026-11-30T10:15:00Z", "event_type": "analysis", "description": "Extracted IOCs and compiled YARA rule", "host_id": "wkst-042", "malicious": false}
+{"timestamp": "2026-11-30T10:00:00Z", "event_type": "malicious_exec", "description": "Suspicious loader executed on workstation", "host_id": "wkst-042", "malicious": true}
+{"timestamp": "2026-11-30T10:25:00Z", "event_type": "isolate", "description": "Workstation isolated via mock API", "host_id": "wkst-042", "malicious": false}
+{"timestamp": "2026-11-30T10:40:00Z", "event_type": "remove_artifact", "description": "Removed persistence key and binary", "host_id": "wkst-042", "malicious": false}
+{"timestamp": "2026-11-30T11:05:00Z", "event_type": "restore", "description": "Verified clean host state", "host_id": "wkst-042", "malicious": false}
