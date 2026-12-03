@@ -179,21 +179,21 @@
 ### Module: `s09-enclave`
 
 
-- [ ] Read docs/plans/s09-enclave.md
-- [ ] Confirm target files:
+- [x] Read docs/plans/s09-enclave.md
+- [x] Confirm target files:
       src/sec_portfolio/enclave/__init__.py,
       src/sec_portfolio/enclave/README.md,
       src/sec_portfolio/enclave/__main__.py,
       src/sec_portfolio/enclave/seal.py,
       src/sec_portfolio/enclave/attest.py,
       tests/test_enclave.py
-- [ ] Implementation: AES-GCM sealing, measurement binding, mock attestation
-- [ ] Tests: tampered measurement rejected, no plaintext bytes on disk
+- [x] Implementation: AES-GCM sealing, measurement binding, mock attestation
+- [x] Tests: tampered measurement rejected, no plaintext bytes on disk
 
 **Module Checkpoint:**
-- [ ] Plan validated
-- [ ] `pytest -q tests/test_enclave.py` exits 0
-- [ ] Merged to main
+- [x] Plan validated
+- [x] `pytest -q tests/test_enclave.py` exits 0
+- [x] Merged to main
 
 ### Module: `s11-credmon`
 
