@@ -1,5 +1,7 @@
 # authbroker (slice s07)
 
+> **In Plain English (ELI5):** Instead of giving an AI agent a permanent master key that works forever, `authbroker` hands out temporary 5-minute keycards (signed JWTs) that only open specific doors (scopes). If an agent gets compromised, its keycard expires in minutes—or you can revoke it immediately.
+
 A machine credential broker for a fixed client registry: trusted calling code names a
 registered client, the broker mints a scoped HS256 JWT with a hard 300-second lifetime, and
 the resource verifies that token before acting. Everything is stdlib

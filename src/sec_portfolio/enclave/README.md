@@ -1,5 +1,7 @@
 # enclave — software TEE sealing & mock attestation contract
 
+> **In Plain English (ELI5):** Confidential computing locks sensitive AI model weights inside an encrypted box and only unlocks them if the box's fingerprint (measurement) hasn't been tampered with. Since regular laptops lack special SGX/TEE chips, `enclave` implements the exact software contract (AES-GCM encryption, SHA-256 measurement binding, and mock attestation) honestly without pretending to be hardware.
+
 **Honest hardware disclosure:** This host has **no** Trusted Execution Environment (no Intel
 SGX, no AMD SEV-SNP, and no Arm CCA realms), and this package makes **no SGX or hardware
 enclave claim**. It is a pure-software reference implementation of the sealing, measurement,

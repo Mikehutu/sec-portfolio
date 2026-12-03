@@ -1,5 +1,7 @@
 # frameworkaudit — offline advisory audit & coordinated disclosure
 
+> **In Plain English (ELI5):** When a library your AI app uses has a known security bug, you need to know which pinned versions are affected—and if you're coordinating a disclosure, you must never publish details before a fix exists. `frameworkaudit` checks pinned versions against an offline vulnerability list and locks publication until the status is `fixed` or `published`.
+
 Maps pinned AI-framework versions against a local OSV/GHSA-shaped advisory database using
 ecosystem-aware version comparators (`packaging.version` for PyPI, SemVer 2.0.0 for npm),
 reports CVSS v4.0 severity and upgrade remediation, and enforces an ISO/IEC 29147 embargo state

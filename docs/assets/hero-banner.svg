@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="sec-portfolio: 12 Deterministic AI Cybersecurity Packages">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1120"/>
+      <stop offset="55%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#818cf8"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+    <linearGradient id="shieldGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#34d399" stop-opacity="0.08"/>
+    </linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <rect width="1200" height="320" rx="16" fill="url(#bg)"/>
+  <rect width="1200" height="320" rx="16" fill="url(#grid)" opacity="0.55"/>
+  <rect x="0" y="0" width="1200" height="4" rx="2" fill="url(#accent)"/>
+
+  <!-- Shield Emblem -->
+  <g transform="translate(88, 66)">
+    <path d="M84 8 L156 36 V96 C156 144 124 176 84 192 C44 176 12 144 12 96 V36 Z"
+          fill="url(#shieldGrad)" stroke="url(#accent)" stroke-width="3"/>
+    <path d="M84 30 L136 50 V94 C136 129 112 154 84 167 C56 154 32 129 32 94 V50 Z"
+          fill="none" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1.5" stroke-dasharray="4 4"/>
+    <!-- Check / Node circuit inside shield -->
+    <circle cx="84" cy="76" r="10" fill="#38bdf8"/>
+    <circle cx="56" cy="112" r="6" fill="#818cf8"/>
+    <circle cx="112" cy="112" r="6" fill="#34d399"/>
+    <line x1="84" y1="76" x2="56" y2="112" stroke="#94a3b8" stroke-width="2"/>
+    <line x1="84" y1="76" x2="112" y2="112" stroke="#94a3b8" stroke-width="2"/>
+    <line x1="56" y1="112" x2="112" y2="112" stroke="#94a3b8" stroke-width="2" stroke-opacity="0.6"/>
+  </g>
+
+  <!-- Title & Subtitle -->
+  <text x="292" y="128" fill="#f8fafc" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+        font-size="52" font-weight="800" letter-spacing="-1">sec-portfolio</text>
+  <text x="294" y="168" fill="#94a3b8" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+        font-size="22" font-weight="500">12 Deterministic AI Cybersecurity Packages — Built, Tested &amp; Independently Audited</text>
+
+  <!-- Pill Badges -->
+  <g transform="translate(292, 198)" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="14" font-weight="600">
+    <rect x="0" y="0" width="152" height="34" rx="17" fill="#0ea5e9" fill-opacity="0.15" stroke="#38bdf8" stroke-opacity="0.5"/>
+    <text x="76" y="22" text-anchor="middle" fill="#7dd3fc">12/12 PACKAGES</text>
+
+    <rect x="166" y="0" width="156" height="34" rx="17" fill="#10b981" fill-opacity="0.15" stroke="#34d399" stroke-opacity="0.5"/>
+    <text x="244" y="22" text-anchor="middle" fill="#6ee7b7">291 TESTS PASS</text>
+
+    <rect x="336" y="0" width="158" height="34" rx="17" fill="#6366f1" fill-opacity="0.15" stroke="#818cf8" stroke-opacity="0.5"/>
+    <text x="415" y="22" text-anchor="middle" fill="#c7d2fe">OFFLINE-FIRST</text>
+
+    <rect x="508" y="0" width="214" height="34" rx="17" fill="#f59e0b" fill-opacity="0.14" stroke="#fbbf24" stroke-opacity="0.5"/>
+    <text x="615" y="22" text-anchor="middle" fill="#fde68a">PYTHON 3.12+ · RUFF 0</text>
+  </g>
+
+  <text x="294" y="272" fill="#64748b" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">
+    Deterministic core first · Model at the edge · Zero live third-party targets · Zero stolen data
+  </text>
+</svg>

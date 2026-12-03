@@ -1,5 +1,7 @@
 # fuzz
 
+> **In Plain English (ELI5):** Fuzzing is like shaking a locked puzzle box in thousands of weird ways until a hidden latch pops open. `fuzz` feeds mutated bytes into a small built-in decoder until it triggers a planted crash bug, then shrinks the crashing input down to the smallest possible 3-byte reproducer.
+
 A **black-box** mutation fuzzer: documented AFL-style mutation stages, a typed crash oracle, an
 optional LLM edge-case channel and a `ddmin` minimiser, demonstrated against a bundled
 pure-Python target with one seeded boundary bug. No coverage instrumentation, no compiler, no

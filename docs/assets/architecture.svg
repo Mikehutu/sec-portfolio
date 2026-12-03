@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 430" width="1200" height="430" role="img" aria-label="sec-portfolio 3-Tier Architecture">
+  <defs>
+    <linearGradient id="cardBg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#111827"/>
+      <stop offset="100%" stop-color="#0b1120"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="430" rx="14" fill="#0f172a"/>
+  <text x="36" y="42" fill="#f8fafc" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="22" font-weight="700">
+    Architecture: 3 Tiers, 12 Independent Packages, 1 Offline Verification Contract
+  </text>
+
+  <!-- Tier A -->
+  <g transform="translate(36, 66)">
+    <rect width="360" height="270" rx="12" fill="url(#cardBg)" stroke="#38bdf8" stroke-width="1.5"/>
+    <rect width="360" height="40" rx="12" fill="#0ea5e9" fill-opacity="0.18"/>
+    <text x="18" y="26" fill="#7dd3fc" font-family="ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="700">TIER A · DEFENSIVE CORE</text>
+    <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#e2e8f0">
+      <text x="18" y="76">01  logtriage</text>
+      <text x="150" y="76" fill="#94a3b8" font-family="ui-sans-serif, sans-serif">SIEM C2 beacon detector</text>
+      <text x="18" y="124">04  mcpguard</text>
+      <text x="150" y="124" fill="#94a3b8" font-family="ui-sans-serif, sans-serif">MCP JSON-RPC firewall</text>
+      <text x="18" y="172">07  authbroker</text>
+      <text x="150" y="172" fill="#94a3b8" font-family="ui-sans-serif, sans-serif">5-min scoped JWT broker</text>
+      <text x="18" y="220">08  codeaudit</text>
+      <text x="150" y="220" fill="#94a3b8" font-family="ui-sans-serif, sans-serif">AST code &amp; AI-SBOM scan</text>
+    </g>
+  </g>
+
+  <!-- Tier B -->
+  <g transform="translate(420, 66)">
+    <rect width="360" height="270" rx="12" fill="url(#cardBg)" stroke="#818cf8" stroke-width="1.5"/>
+    <rect width="360" height="40" rx="12" fill="#6366f1" fill-opacity="0.18"/>
+    <text x="18" y="26" fill="#c7d2fe" font-family="ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="700">TIER B · SANDBOXED RESEARCH</text>
+    <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#e2e8f0">
+      <text x="18" y="74">02  fuzz</text>
+      <text x="135" y="74" fill="#94a3b8" font-family="ui-sans-serif, sans-serif">Black-box fuzzer + ddmin</text>
+      <text x="18" y="114">03  crescendo</text>
+      <text x="135" y="114" fill="#94a3b8" font-family="ui-sans-serif, sans-serif">Multi-turn canary harness</text>
+      <text x="18" y="154">05  ir</text>
+      <text x="135" y="154" fill="#94a3b8" font-family="ui-sans-serif, sans-serif">IOC, YARA &amp; NIST timeline</text>
+      <text x="18" y="194">06  vision</text>
+      <text x="135" y="194" fill="#94a3b8" font-family="ui-sans-serif, sans-serif">NumPy FGSM / PGD defence</text>
+      <text x="18" y="234">10  cicdgate</text>
+      <text x="135" y="234" fill="#94a3b8" font-family="ui-sans-serif, sans-serif">CI/CD canary merge gate</text>
+    </g>
+  </g>
+
+  <!-- Tier C -->
+  <g transform="translate(804, 66)">
+    <rect width="360" height="270" rx="12" fill="url(#cardBg)" stroke="#34d399" stroke-width="1.5"/>
+    <rect width="360" height="40" rx="12" fill="#10b981" fill-opacity="0.18"/>
+    <text x="18" y="26" fill="#6ee7b7" font-family="ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="700">TIER C · HONESTLY SCOPED</text>
+    <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#e2e8f0">
+      <text x="18" y="88">09  enclave</text>
+      <text x="155" y="88" fill="#94a3b8" font-family="ui-sans-serif, sans-serif">AES-GCM seal + mock TEE</text>
+      <text x="18" y="148">11  credmon</text>
+      <text x="155" y="148" fill="#94a3b8" font-family="ui-sans-serif, sans-serif">Synthetic k-anon matcher</text>
+      <text x="18" y="208">12  frameworkaudit</text>
+      <text x="155" y="208" fill="#94a3b8" font-family="ui-sans-serif, sans-serif">OSV audit + embargo gate</text>
+    </g>
+  </g>
+
+  <!-- Shared Foundation Bar -->
+  <g transform="translate(36, 356)">
+    <rect width="1128" height="48" rx="10" fill="#1e293b" stroke="#475569" stroke-width="1"/>
+    <text x="564" y="29" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13.5">
+      Shared Foundation:  Deterministic Core · Optional Provider Edge (llm.py) · Autouse Offline Socket Guard · 291 Pytest Cases · 12/12 Isolated Audits
+    </text>
+  </g>
+</svg>

@@ -1,5 +1,7 @@
 # credmon — synthetic-only credential exposure monitor
 
+> **In Plain English (ELI5):** How do you check if a key appears in a leak list without ever sending or logging the actual key? You hash it, look up only the first 5 characters (k-anonymity, like Have I Been Pwned), and compare the rest locally. `credmon` demonstrates this safely on **synthetic-only** data and only sends notifications—never touching real accounts.
+
 Matches a local IAM key inventory against a **synthetic-only** hashed breach corpus using
 k-anonymity-style SHA-256 prefix bucketing and constant-time suffix comparison, and renders a
 **notification-only** report.

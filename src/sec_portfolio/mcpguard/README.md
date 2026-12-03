@@ -1,5 +1,7 @@
 # mcpguard — deny-by-default MCP JSON-RPC proxy
 
+> **In Plain English (ELI5):** Think of `mcpguard` as a strict security guard standing between an AI agent and its tools. Before any tool runs, the guard checks: "Is this agent allowed to use this tool? Did the tool's description secretly change? Is the agent trying to sneak out of its workspace folder or run a shell?" Every decision—allow or deny—is written to a tamper-resistant audit log.
+
 `sec_portfolio.mcpguard` sits between an agent and an MCP server and decides, per
 identity, whether a `tools/call` may be forwarded. It enforces a tool allowlist, a
 Pydantic argument model, the tool's declared JSON Schema, a pinned description hash, and

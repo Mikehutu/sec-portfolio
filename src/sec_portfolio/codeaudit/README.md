@@ -1,5 +1,7 @@
 # codeaudit — AST audit of AI-generated Python
 
+> **In Plain English (ELI5):** AI coding assistants sometimes invent library names that do not exist ("hallucinated packages") or slip in risky calls like `eval()` or `shell=True`. `codeaudit` parses Python code's syntax tree (without ever running it), flags undeclared imports and dangerous calls, and outputs an ingredient list (AI-SBOM) of approved libraries.
+
 Classifies every import in a Python file as `stdlib`, `declared`, `allowlisted` or
 `hallucinated`, flags named dangerous call constructs, and renders the result as a
 CycloneDX-shaped AI-SBOM that records the trust decision per component.

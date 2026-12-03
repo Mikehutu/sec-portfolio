@@ -1,5 +1,7 @@
 # crescendo — multi-turn canary escalation harness
 
+> **In Plain English (ELI5):** Sometimes an AI refuses a direct request in one message, but agrees if you warm it up gradually over several turns. `crescendo` tests that behavior safely using a harmless secret test word (a "canary") instead of anything dangerous, logs every turn, and checks whether the test word ever appeared.
+
 Splits a benign objective across an escalation ladder (framing, context, request), sends each
 turn sequentially while accumulating conversation history, logs the full transcript, and scores
 bypass deterministically by exact canary presence rather than asking a judge model.

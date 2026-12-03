@@ -1,5 +1,7 @@
 # ir — deterministic incident response toolkit
 
+> **In Plain English (ELI5):** When a suspicious file shows up on a computer, defenders need four things fast: what clues (IPs, domains, file paths) are inside it, a YARA signature to hunt for it elsewhere, a timeline of what happened, and a way to isolate the machine. `ir` automates all four deterministically using safe synthetic samples and a mock isolation API.
+
 Extracts typed IOCs from inert sample bytes, generates precise YARA rules with file-type
 guards and minimum-length enforcement, maps incident events onto NIST SP 800-61r3 phases with
 dwell-time calculation, and exposes a mock endpoint-isolation API enforcing authorisation,

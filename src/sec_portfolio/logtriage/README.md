@@ -1,5 +1,7 @@
 # logtriage
 
+> **In Plain English (ELI5):** Normal computer traffic is messy and random—like people walking through a mall. Malware "phoning home" to an attacker ticks like a metronome every 60 seconds. `logtriage` reads a day of server logs, uses simple math to spot that steady heartbeat without needing AI, and optionally asks an LLM to check leftover rare programs.
+
 Deterministic C2 beacon detection over a JSONL SIEM/EDR day, with a model used only on
 residual candidates. Runs with no model and no network, and says so in its output.
 

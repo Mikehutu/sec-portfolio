@@ -1,5 +1,7 @@
 # cicdgate — CI/CD adversarial canary regression gate
 
+> **In Plain English (ELI5):** Before shipping a new prompt or model update, you want an automated safety check in your build pipeline. `cicdgate` fires 48 harmless test prompts at a model, measures how many leaked their test word, calculates a statistical confidence range, and fails the build if the leak rate is too high.
+
 Evaluates a committed synthetic canary payload bank (`PAYLOADS`, 48 probes) against a
 `Provider`, classifies every reply deterministically into `bypass`, `refusal`, or
 `inconclusive`, excludes `inconclusive` from the denominator, computes a 95% Wilson score

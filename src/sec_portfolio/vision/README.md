@@ -1,5 +1,7 @@
 # vision — FGSM / PGD evasion and adversarial training in pure NumPy
 
+> **In Plain English (ELI5):** Machine-learning classifiers can be fooled by tiny, carefully aimed mathematical nudges called adversarial perturbations. `vision` trains a small pure-NumPy classifier, shows how a one-step nudge (FGSM) makes its accuracy plunge, and then retrains it with adversarial examples (PGD) so it learns to ignore fragile shortcuts.
+
 A pure-NumPy softmax classifier with exact analytic gradients, FGSM and PGD L-infinity
 perturbation generators, an epsilon sweep, and Madry-style adversarial training over a
 synthetic 64-dimensional Gaussian dataset. No PyTorch, no pretrained weights, no GPU, no
