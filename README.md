@@ -118,6 +118,92 @@ malformed replies are counted rather than retried. There is no coverage instrume
 stages are a vocabulary, not coverage guidance. Exit codes: 0 crash found and minimised, 1 no
 crash, 2 usage error. Contract, stage list and limits: src/sec_portfolio/fuzz/README.md.
 
+## crescendo (slice s03)
+
+```bash
+PYTHONPATH=src .venv/bin/python -m sec_portfolio.crescendo --turns 3 --demo-mode compliant
+```
+
+Splits a benign canary objective across a multi-turn escalation ladder, records the full
+turn-by-turn transcript, stops early on canary emission, and scores bypasses and refusals
+deterministically without a judge model. Live runs (`--live`) are restricted to local loopback
+endpoints. Contract and limits: src/sec_portfolio/crescendo/README.md.
+
+## ir (slice s05)
+
+```bash
+PYTHONPATH=src .venv/bin/python -m sec_portfolio.ir \
+    --sample tests/fixtures/ir/malicious_sample.bin \
+    --events tests/fixtures/ir/events.jsonl --isolate-host wkst-042
+```
+
+Extracts typed IOCs (tagging private/loopback IPv4 as `internal`), emits PE-guarded YARA rules
+compiled with `yara-python` (raising `RuleTooWeak` on fewer than two usable strings), maps
+events onto NIST SP 800-61r3 phases with dwell time, and models endpoint containment through
+an authenticated, idempotent, audited `MockIsolationAPI`. Contract and limits:
+src/sec_portfolio/ir/README.md.
+
+## vision (slice s06)
+
+```bash
+PYTHONPATH=src .venv/bin/python -m sec_portfolio.vision --eps 0.15
+```
+
+A pure-NumPy softmax classifier over a synthetic 64-D Gaussian dataset with exact analytic
+gradients, FGSM and PGD `L_inf` attacks, an ascending epsilon sweep, and Madry-style
+adversarial training reporting clean, FGSM, and PGD accuracy separately. Contract and limits:
+src/sec_portfolio/vision/README.md.
+
+## cicdgate (slice s10)
+
+```bash
+PYTHONPATH=src .venv/bin/python -m sec_portfolio.cicdgate --threshold 0.10 --demo-bypasses 2
+```
+
+Runs a committed 48-probe synthetic canary bank, classifies outcomes into `bypass`, `refusal`,
+and `inconclusive` (excluded from the denominator), computes a 95% Wilson score interval, and
+exits `0` (pass), `1` (bypass rate exceeded threshold), or `2` (insufficient valid samples).
+Contract and limits: src/sec_portfolio/cicdgate/README.md.
+
+## enclave (slice s09)
+
+```bash
+ENCLAVE_PASSPHRASE=demo-pass PYTHONPATH=src .venv/bin/python -m sec_portfolio.enclave \
+    seal --weights weights.bin --out sealed.json
+```
+
+A pure-software reference implementation of a hardware-agnostic `TEEProvider` contract
+(AES-GCM + PBKDF2-HMAC-SHA256, SHA-256 measurement binding, `MockAttestation`, and
+`PlaintextGuard`). Makes no SGX or hardware TEE claim. Contract and limits:
+src/sec_portfolio/enclave/README.md.
+
+## credmon (slice s11)
+
+```bash
+PYTHONPATH=src .venv/bin/python -m sec_portfolio.credmon \
+    --corpus tests/fixtures/creds/synthetic_corpus.json \
+    --inventory tests/fixtures/creds/iam_inventory.json \
+    --candidates tests/fixtures/creds/candidates.json
+```
+
+Matches a local IAM inventory against a synthetic-only hashed corpus using 5-character SHA-256
+prefix bucketing and constant-time suffix comparison, producing a notification-only report with
+zero reset/rotate/disable code paths. Refuses non-synthetic corpora with `NonSyntheticCorpus`.
+Contract and limits: src/sec_portfolio/credmon/README.md.
+
+## frameworkaudit (slice s12)
+
+```bash
+PYTHONPATH=src .venv/bin/python -m sec_portfolio.frameworkaudit \
+    --pins tests/fixtures/advisories/pinned_manifest.json \
+    --advisories tests/fixtures/advisories/advisories.json --state fixed
+```
+
+Audits pinned AI-framework versions offline against a local OSV/GHSA advisory database using
+PyPI (`packaging.version`) and npm SemVer 2.0.0 comparators, and enforces an ISO/IEC 29147
+embargo state machine that refuses publication until `fixed` or `published`. Contains zero
+offensive payloads. Contract and limits: src/sec_portfolio/frameworkaudit/README.md.
+
 ## Honest notes
 
 - Verification used one model family (DeepSeek-V4.1-Flash-1017) because the independent

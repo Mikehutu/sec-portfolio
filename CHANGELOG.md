@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased — s02, s03, s05, s06, s09, s10, s11, s12 (portfolio completion)
+
+### Added
+
+- Merged `s02-mutation-fuzzer` (`sec_portfolio.fuzz`): black-box AFL-style mutation stages,
+  typed `Crash` oracle, optional LLM channel, and Zeller's `ddmin` minimiser (29 tests).
+- `s03-crescendo` (`sec_portfolio.crescendo`): multi-turn benign canary escalation ladder,
+  stateful transcript runner, deterministic canary/refusal scorer, loopback-only `--live`
+  guard (18 tests).
+- `s05-ir-agent` (`sec_portfolio.ir`): deterministic IOC extractor with RFC 1918/loopback
+  `internal` tagging, PE-guarded YARA generator compiled via `yara-python`, NIST SP 800-61r3
+  timeline with dwell time, and authenticated idempotent `MockIsolationAPI` (10 tests).
+- `s06-vision-evasion` (`sec_portfolio.vision`): pure-NumPy softmax classifier with verified
+  analytic gradients, FGSM/PGD attacks, ascending epsilon sweep, and Madry-style adversarial
+  training reporting clean/FGSM/PGD accuracy separately (6 tests).
+- `s10-cicd-gate` (`sec_portfolio.cicdgate`): 48-probe synthetic canary bank, deterministic
+  classifier excluding `inconclusive` from the denominator, 95% Wilson interval, and
+  merge-blocking exit codes `0`/`1`/`2` (7 tests).
+- `s09-enclave` (`sec_portfolio.enclave`): hardware-agnostic `TEEProvider` protocol, AES-GCM
+  + PBKDF2-HMAC-SHA256 `SealStore`, SHA-256 measurement binding, `MockAttestation`, and
+  `PlaintextGuard` with an independent second provider test; no SGX claim (7 tests).
+- `s11-credmon` (`sec_portfolio.credmon`): synthetic-only k-anonymity SHA-256 prefix matcher,
+  constant-time suffix comparison, `NonSyntheticCorpus` enforcement, notification-only report,
+  and zero reset/rotate/disable callables (5 tests).
+- `s12-framework-audit` (`sec_portfolio.frameworkaudit`): offline OSV/GHSA advisory database,
+  ecosystem-aware PyPI and npm SemVer comparators, ISO/IEC 29147 embargo state machine, and
+  zero offensive markers (6 tests).
+
 ## Unreleased — s02-mutation-fuzzer
 
 ### Added
