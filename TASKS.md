@@ -82,8 +82,8 @@
 ### Module: `s02-mutation-fuzzer`
 
 
-- [ ] Read docs/plans/s02-mutation-fuzzer.md
-- [ ] Confirm target files:
+- [x] Read docs/plans/s02-mutation-fuzzer.md
+- [x] Confirm target files:
       src/sec_portfolio/fuzz/__init__.py,
       src/sec_portfolio/fuzz/README.md,
       src/sec_portfolio/fuzz/__main__.py,
@@ -91,12 +91,12 @@
       src/sec_portfolio/fuzz/engine.py,
       tests/test_mutation_fuzzer.py,
       tests/fixtures/fuzz/
-- [ ] Implementation: mutation engine, model payloads, crash record, minimizer
-- [ ] Tests: seeded crash found with minimized reproducer
+- [x] Implementation: mutation engine, model payloads, crash record, minimizer
+- [x] Tests: seeded crash found with minimized reproducer
 
 **Module Checkpoint:**
 - [ ] Plan validated
-- [ ] `pytest -q tests/test_mutation_fuzzer.py` exits 0
+- [x] `pytest -q tests/test_mutation_fuzzer.py` exits 0
 - [ ] Merged to main
 
 ### Module: `s03-crescendo`

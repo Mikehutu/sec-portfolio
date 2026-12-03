@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased — s02-mutation-fuzzer
+
+### Added
+
+- `sec_portfolio.fuzz`: a black-box mutation fuzzer. Four documented AFL-style stages (`flip`,
+  `interesting` — the AFL 1/2/4-byte boundary lists — `arithmetic` with +/-1..35 deltas, and
+  `splice`), a typed `Crash` oracle that records the seeded bug and never a `ValueError`, a
+  `FuzzRun` report (`crashes`, `iterations`, `llm_proposals`, `llm_parse_failures`,
+  `invalid_inputs`), an optional LLM edge-case channel, and Zeller's `ddmin` with an explicitly
+  enforced 1-minimal postcondition. There is no coverage instrumentation: the README says
+  black-box and lists the stages rather than claiming coverage.
+- `sec_portfolio.fuzz.target`: a bundled synthetic frame decoder with one seeded boundary bug —
+  the body length is bounded but the declared length is not, so a declared length at or above
+  `FRAME` reads the checksum one past the zero-padded buffer and raises the typed `Crash`.
+  Ordinary malformed frames raise `ValueError`.
+- `python -m sec_portfolio.fuzz --iterations N --seed N [--live]`: seeded, reproducible run that
+  reports every distinct crash and the minimised reproducer as JSON. Exit codes 0 crash found,
+  1 no crash, 2 usage error. `--live` attaches the configured model endpoint to the LLM channel;
+  without it the report says `provider_mode: unavailable` and the deterministic stages run alone.
+- Committed seed corpus `tests/fixtures/fuzz/` (three valid frames, regenerated deterministically
+  by `tests/fixtures/fuzz/make_seeds.py`).
+
+### Verified
+
+- `pytest -q tests/test_mutation_fuzzer.py`: 29 cases green. `ruff check` and
+  `ruff format --check` clean on the changed files.
+
 ## Unreleased — s07-auth-broker (security-round remediation, third pass)
 
 ### Fixed

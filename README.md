@@ -11,7 +11,7 @@ required to verify. Built slice by slice with `sdd-factory` on a local model.
 | 4 | s04-mcp-guard | mcpguard | merged |
 | 8 | s08-code-auditor | codeaudit | merged |
 | 7 | s07-auth-broker | authbroker | merged |
-| 2 | s02-mutation-fuzzer | fuzz | planned |
+| 2 | s02-mutation-fuzzer | fuzz | built |
 | 3 | s03-crescendo | crescendo | planned |
 | 5 | s05-ir-agent | ir | planned |
 | 6 | s06-vision-evasion | vision | planned |
@@ -101,6 +101,22 @@ required scope. Rejections carry one closed code:
 `TTL_EXCEEDED` or `MALFORMED`. Subcommands `issue`, `verify`, `revoke`; exit codes 0 ok,
 1 rejected token, 2 config error. Contract, conventions and limits:
 src/sec_portfolio/authbroker/README.md.
+
+## fuzz (slice s02)
+
+```bash
+PYTHONPATH=src .venv/bin/python -m sec_portfolio.fuzz --iterations 5000 --seed 7
+```
+
+A black-box mutation fuzzer for a bundled synthetic frame decoder. Four documented AFL-style
+stages (`flip`, `interesting` with the AFL boundary lists, `arithmetic`, `splice`) mutate a
+committed seed corpus; the target's one seeded boundary bug is a declared length at or above
+`FRAME` that reads the checksum past the zero-padded buffer, reported as a typed `Crash` while
+ordinary malformed frames are `ValueError`s and never recorded as crashes. A `ddmin` minimiser
+returns a 1-minimal reproducer, and an optional LLM channel (`--live`) proposes edge cases whose
+malformed replies are counted rather than retried. There is no coverage instrumentation: the
+stages are a vocabulary, not coverage guidance. Exit codes: 0 crash found and minimised, 1 no
+crash, 2 usage error. Contract, stage list and limits: src/sec_portfolio/fuzz/README.md.
 
 ## Honest notes
 

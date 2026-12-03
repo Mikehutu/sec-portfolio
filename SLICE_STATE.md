@@ -227,3 +227,31 @@
 ## builder — 2026-12-01T05:13:16+00:00
 - slice: s07-auth-broker
 - builder passed (prompt ~1920 tokens est)
+
+## builder — 2026-12-01T05:57:53+00:00
+- slice: s02-mutation-fuzzer
+- builder passed (prompt ~1260 tokens est)
+
+## verify — 2026-12-01T05:57:53+00:00
+- slice: s02-mutation-fuzzer
+- verify hook passed
+
+## lint_guard — 2026-12-01T05:57:54+00:00
+- slice: s02-mutation-fuzzer
+- lint guard passed
+
+## builder — 2026-12-01T06:32:51+00:00
+- slice: s02-mutation-fuzzer
+- builder passed (prompt ~1784 tokens est)
+
+## verify — 2026-12-01T06:32:52+00:00
+- slice: s02-mutation-fuzzer
+- verify hook passed
+
+## lint_guard — 2026-12-01T06:32:52+00:00
+- slice: s02-mutation-fuzzer
+- lint guard passed
+
+## validation — 2026-12-01T06:36:20+00:00
+- slice: s02-mutation-fuzzer
+- validator verdict PASS ('Validation complete. Prior FAIL was the `-k finds_crash` selector mismatch; comm'…)
