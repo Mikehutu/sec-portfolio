@@ -19,8 +19,14 @@ _REG_KEY_RE = re.compile(
     r"(?:HKEY_LOCAL_MACHINE|HKEY_CURRENT_USER|HKEY_CLASSES_ROOT|HKEY_USERS|HKEY_CURRENT_CONFIG|"
     r"HKLM|HKCU|HKCR|HKU|HKCC)\\[^\s\"'<>|*?\x00-\x1f]+)"
 )
-_MUTEX_RE = re.compile(r"(?<![A-Za-z0-9_\\])((?:Global|Local)\\[A-Za-z0-9_.\-]{3,120})(?![\\])")
-_URL_RE = re.compile(r"https?://([a-zA-Z0-9.-]+)(?::\d+)?(?:/[^\s\"'<>]*)?", re.IGNORECASE)
+_MUTEX_RE = re.compile(
+    r"(?<![A-Za-z0-9_\\])((?:Global|Local)\\[A-Za-z0-9_.\-]{3,120})(?![A-Za-z0-9_.\-\\])"
+)
+_URL_RE = re.compile(
+    r"https?://(?:[^/\s@\"'<>]+@)?([a-zA-Z0-9.-]+)(?::\d+)?(?:/[^\s\"'<>]*)?",
+    re.IGNORECASE,
+)
+_EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _DOMAIN_RE = re.compile(
     r"(?<![A-Za-z0-9_@\\/-])([a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?"
     r"(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+)(?![A-Za-z0-9_-])"
@@ -174,9 +180,10 @@ def extract_iocs(text: str) -> IOCs:
         if not tld.isdigit() and len(tld) >= 2 and tld not in _FILE_EXTENSIONS:
             iocs.domain.add(host)
 
-    # Mask extracted URLs, paths, registry keys, and mutexes before scanning bare domains
-    # so filenames embedded inside paths do not pollute the domain set.
+    # Mask extracted URLs, emails, paths, registry keys, and mutexes before scanning bare
+    # domains so filenames or email addresses do not pollute or truncate the domain set.
     scrubbed = _URL_RE.sub(" ", text)
+    scrubbed = _EMAIL_RE.sub(" ", scrubbed)
     scrubbed = _WIN_PATH_RE.sub(" ", scrubbed)
     scrubbed = _REG_KEY_RE.sub(" ", scrubbed)
     scrubbed = _MUTEX_RE.sub(" ", scrubbed)
@@ -203,18 +210,18 @@ def _rule_suffix(sample_sha256: str) -> str:
     return cleaned.lower()[:8]
 
 
-def _collect_rule_strings(iocs: IOCs, min_string_len: int) -> list[tuple[str, bool]]:
-    """Return deterministic ``(literal, wide)`` pairs meeting ``min_string_len``."""
-    ordered: list[tuple[str, bool]] = []
+def _collect_rule_strings(iocs: IOCs, min_string_len: int) -> list[tuple[str, str]]:
+    """Return deterministic ``(literal, modifiers)`` pairs meeting ``min_string_len``."""
+    ordered: list[tuple[str, str]] = []
     seen: set[str] = set()
-    groups: tuple[tuple[set[str], bool], ...] = (
-        (iocs.mutex, True),
-        (iocs.registry_key, True),
-        (iocs.win_path, True),
-        (iocs.domain, True),
-        (iocs.ipv4, False),
+    groups: tuple[tuple[set[str], str], ...] = (
+        (iocs.mutex, "ascii wide"),
+        (iocs.registry_key, "ascii wide"),
+        (iocs.win_path, "ascii wide"),
+        (iocs.domain, "ascii wide nocase"),
+        (iocs.ipv4, "ascii"),
     )
-    for bucket, use_wide in groups:
+    for bucket, modifiers in groups:
         for item in sorted(bucket):
             if len(item) < min_string_len:
                 continue
@@ -223,7 +230,7 @@ def _collect_rule_strings(iocs: IOCs, min_string_len: int) -> list[tuple[str, bo
             if item in seen:
                 continue
             seen.add(item)
-            ordered.append((item, use_wide))
+            ordered.append((item, modifiers))
     return ordered
 
 
@@ -254,8 +261,7 @@ def build_yara(
         bool(iocs.win_path or iocs.registry_key or iocs.mutex) if is_pe is None else bool(is_pe)
     )
     string_lines: list[str] = []
-    for idx, (literal, use_wide) in enumerate(candidates):
-        modifiers = "ascii wide" if use_wide else "ascii"
+    for idx, (literal, modifiers) in enumerate(candidates):
         string_lines.append(f'        $s{idx} = "{_escape_yara_string(literal)}" {modifiers}')
 
     condition = "uint16(0) == 0x5A4D and all of ($s*)" if pe_guard else "all of ($s*)"

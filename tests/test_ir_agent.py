@@ -244,3 +244,18 @@ def test_cli_malformed_events_and_blank_isolate_host_exit_two(tmp_path: Path) ->
         build_yara(appdata_iocs, "a" * 64)
     with pytest.raises(ValueError):
         api.isolate(123, "reason", auth_token="tok")  # type: ignore[arg-type]
+    with pytest.raises(AuthorizationError):
+        api.isolate("wkst-042", "reason", auth_token="\ud800")
+
+    # Uppercase domains in PE sample must still match the generated YARA rule.
+    upper_sample = b"MZ\x90\x00\nC2=EVIL.EXAMPLE.INVALID\nBACKUP=FALLBACK.EXAMPLE.INVALID\n"
+    upper_iocs = extract_iocs(upper_sample.decode("latin-1"))
+    upper_rule = build_yara(upper_iocs, "a" * 64, is_pe=True)
+    assert len(yara.compile(source=upper_rule).match(data=upper_sample)) == 1
+
+    # Mutexes followed by another backslash must not truncate, and URL userinfo/emails work.
+    assert extract_iocs(r"sync=Global\MyMutex\sub").mutex == set()
+    assert extract_iocs("http://user:pass@c2.evil.invalid:8443/path?a=1").domain == {
+        "c2.evil.invalid"
+    }
+    assert extract_iocs("contact admin@sub.evil.invalid for help").domain == set()

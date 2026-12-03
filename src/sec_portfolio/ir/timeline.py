@@ -135,6 +135,12 @@ def timeline(events: Sequence[IncidentEvent]) -> Timeline:
     """
     parsed: list[tuple[datetime, int, IncidentEvent, str]] = []
     for idx, event in enumerate(events):
+        if not isinstance(event.description, str):
+            raise ValueError(f"event {idx}: description must be a string")
+        if not isinstance(event.host_id, str):
+            raise ValueError(f"event {idx}: host_id must be a string")
+        if not isinstance(event.malicious, bool):
+            raise ValueError(f"event {idx}: malicious must be a boolean")
         ts = _parse_timestamp(event.timestamp)
         phase = _resolve_phase(event)
         parsed.append((ts, idx, event, phase))
@@ -216,9 +222,13 @@ class MockIsolationAPI:
 
     def isolate(self, host_id: str, reason: str, auth_token: str) -> IsolationTicket:
         """Isolate ``host_id`` idempotently after validating ``auth_token``."""
-        if not isinstance(auth_token, str) or not hmac.compare_digest(
-            auth_token.encode("utf-8"), self.token.encode("utf-8")
-        ):
+        if not isinstance(auth_token, str):
+            raise AuthorizationError("invalid containment authorisation token")
+        try:
+            ok = hmac.compare_digest(auth_token.encode("utf-8"), self.token.encode("utf-8"))
+        except UnicodeEncodeError as exc:
+            raise AuthorizationError("invalid containment authorisation token") from exc
+        if not ok:
             raise AuthorizationError("invalid containment authorisation token")
         if not isinstance(host_id, str) or not host_id.strip():
             raise ValueError("host_id must be a non-empty string")
@@ -226,7 +236,10 @@ class MockIsolationAPI:
             raise ValueError("reason must be a non-empty string")
 
         host_key = host_id.strip()
-        ts = self.now().astimezone(UTC).isoformat().replace("+00:00", "Z")
+        now_dt = self.now()
+        if now_dt.tzinfo is None:
+            now_dt = now_dt.replace(tzinfo=UTC)
+        ts = now_dt.astimezone(UTC).isoformat().replace("+00:00", "Z")
         existing = self._isolated.get(host_key)
         if existing is not None:
             ticket = IsolationTicket(

@@ -42,6 +42,9 @@ def _load_events(path: Path) -> list[IncidentEvent]:
             raise ValueError(f"events line {line_no}: invalid JSON: {exc}") from exc
         if not isinstance(obj, dict):
             raise ValueError(f"events line {line_no}: expected JSON object")
+        malicious_val = obj.get("malicious", False)
+        if not isinstance(malicious_val, bool):
+            raise ValueError(f"events line {line_no}: malicious must be a boolean")
         events.append(
             IncidentEvent(
                 timestamp=obj.get("timestamp", ""),
@@ -49,7 +52,7 @@ def _load_events(path: Path) -> list[IncidentEvent]:
                 description=obj.get("description", ""),
                 host_id=obj.get("host_id", ""),
                 phase=obj.get("phase"),
-                malicious=bool(obj.get("malicious", False)),
+                malicious=malicious_val,
             )
         )
     return events
