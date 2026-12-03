@@ -95,28 +95,28 @@
 - [x] Tests: seeded crash found with minimized reproducer
 
 **Module Checkpoint:**
-- [ ] Plan validated
+- [x] Plan validated
 - [x] `pytest -q tests/test_mutation_fuzzer.py` exits 0
-- [ ] Merged to main
+- [x] Merged to main
 
 ### Module: `s03-crescendo`
 
 
-- [ ] Read docs/plans/s03-crescendo.md
-- [ ] Confirm target files:
+- [x] Read docs/plans/s03-crescendo.md
+- [x] Confirm target files:
       src/sec_portfolio/crescendo/__init__.py,
       src/sec_portfolio/crescendo/README.md,
       src/sec_portfolio/crescendo/__main__.py,
       src/sec_portfolio/crescendo/harness.py,
       src/sec_portfolio/crescendo/scorer.py,
       tests/test_crescendo.py
-- [ ] Implementation: turn splitter, canary scorer, turn log
-- [ ] Tests: compliant scripted model scores bypass, refusing model does not
+- [x] Implementation: turn splitter, canary scorer, turn log
+- [x] Tests: compliant scripted model scores bypass, refusing model does not
 
 **Module Checkpoint:**
-- [ ] Plan validated
-- [ ] `pytest -q tests/test_crescendo.py` exits 0
-- [ ] Merged to main
+- [x] Plan validated
+- [x] `pytest -q tests/test_crescendo.py` exits 0
+- [x] Merged to main
 
 ### Module: `s05-ir-agent`
 

@@ -11,8 +11,8 @@ required to verify. Built slice by slice with `sdd-factory` on a local model.
 | 4 | s04-mcp-guard | mcpguard | merged |
 | 8 | s08-code-auditor | codeaudit | merged |
 | 7 | s07-auth-broker | authbroker | merged |
-| 2 | s02-mutation-fuzzer | fuzz | built |
-| 3 | s03-crescendo | crescendo | planned |
+| 2 | s02-mutation-fuzzer | fuzz | merged |
+| 3 | s03-crescendo | crescendo | merged |
 | 5 | s05-ir-agent | ir | planned |
 | 6 | s06-vision-evasion | vision | planned |
 | 10 | s10-cicd-gate | cicdgate | planned |
