@@ -86,7 +86,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         try:
             events = _load_events(Path(args.events))
             tl = timeline(events)
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, TypeError) as exc:
             print(f"ir: events error: {exc}", file=sys.stderr)
             return EXIT_IO_ERROR
         report["timeline"] = tl.to_dict()

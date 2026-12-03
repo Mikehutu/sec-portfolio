@@ -32,7 +32,7 @@ UNIDENTIFIED = "<unidentified>"
 
 SECRET_KEY_RE = re.compile(
     r"secret|token|password|passwd|key|credential|cookie|authorization|bearer"
-    r"|x[-_]?auth|\bauth\b",
+    r"|x[-_]?auth|(?<![a-z0-9])auth(?![a-z0-9])",
     re.IGNORECASE,
 )
 
@@ -59,7 +59,8 @@ SHELL_NAMES = frozenset(
 SHELL_ARG_KEYS = frozenset({"command", "cmd", "shell", "exec", "entrypoint", "script"})
 
 _DRIVE_PATH_RE = re.compile(r"^[A-Za-z]:")
-_SCHEME_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*):")
+_FILE_SCHEME_RE = re.compile(r"^file:", re.IGNORECASE)
+_NETWORK_SCHEME_RE = re.compile(r"^(?:https?|wss?|ftp)://", re.IGNORECASE)
 
 
 class ReasonCode(StrEnum):
@@ -222,11 +223,11 @@ def _outside_workspace(root: Path, value: str) -> bool:
         return False
     if _DRIVE_PATH_RE.match(text):
         return True  # a Windows absolute path is outside a POSIX workspace root
-    scheme = _SCHEME_RE.match(text)
-    if scheme is not None:
-        if scheme.group(1).lower() != "file":
-            return False  # network URL: not a filesystem read
-        remainder = text[scheme.end() :]
+    if _NETWORK_SCHEME_RE.match(text):
+        return False  # network URL: not a filesystem read
+    file_scheme = _FILE_SCHEME_RE.match(text)
+    if file_scheme is not None:
+        remainder = text[file_scheme.end() :]
         if remainder.startswith("//"):
             remainder = remainder[2:]
             slash = remainder.find("/")
@@ -246,7 +247,7 @@ def _outside_workspace(root: Path, value: str) -> bool:
     # separator, so both spellings are normalised before the containment check:
     # an encoded or backslash traversal names the same escaping path.
     path = path.replace("\\", "/")
-    if scheme is None and not (path.startswith(("/", "~", ".")) or "/" in path):
+    if file_scheme is None and not (path.startswith(("/", "~", ".")) or "/" in path):
         # A bare token such as "notes.txt" is allowed unless it names a symlink
         # inside workspace_root that resolves outside the workspace.
         try:
@@ -311,21 +312,24 @@ def check_escalation(policy: Policy, tool_name: str, arguments: Mapping[str, Any
                 )
 
 
-def _enum_contains(enum: list[Any], value: Any) -> bool:
-    """JSON Schema ``enum`` membership with JSON's type discipline.
+def _json_equal(left: Any, right: Any) -> bool:
+    """Recursive JSON equality keeping ``bool`` and ``int`` disjoint at every depth."""
+    if isinstance(left, bool) or isinstance(right, bool):
+        return left is right
+    if isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(
+            _json_equal(a, b) for a, b in zip(left, right, strict=True)
+        )
+    if isinstance(left, Mapping) and isinstance(right, Mapping):
+        return set(left.keys()) == set(right.keys()) and all(
+            _json_equal(left[k], right[k]) for k in left
+        )
+    return bool(left == right)
 
-    Python conflates ``True == 1`` and ``False == 0``; JSON does not. A boolean
-    must only match a boolean enum member and an integer only a number member,
-    otherwise ``enum: [1]`` would accept ``true`` and the schema check would
-    contradict :func:`_matches_type`.
-    """
-    for candidate in enum:
-        if isinstance(candidate, bool) or isinstance(value, bool):
-            if candidate is value:
-                return True
-        elif candidate == value:
-            return True
-    return False
+
+def _enum_contains(enum: list[Any], value: Any) -> bool:
+    """JSON Schema ``enum`` membership with JSON's type discipline."""
+    return any(_json_equal(candidate, value) for candidate in enum)
 
 
 def _matches_type(expected: Any, value: Any) -> bool:

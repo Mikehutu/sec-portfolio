@@ -110,10 +110,14 @@ def _parse_timestamp(value: str | datetime) -> datetime:
 
 def _resolve_phase(event: IncidentEvent) -> str:
     if event.phase is not None:
+        if not isinstance(event.phase, str):
+            raise ValueError(f"phase must be a string, got {type(event.phase).__name__}")
         normalised = event.phase.strip().lower()
         if normalised not in NIST_PHASES:
             raise ValueError(f"unknown NIST phase {event.phase!r}; expected one of {NIST_PHASES}")
         return normalised
+    if not isinstance(event.event_type, str):
+        raise ValueError(f"event_type must be a string, got {type(event.event_type).__name__}")
     key = event.event_type.strip().lower()
     if key in _EVENT_PHASE_MAP:
         return _EVENT_PHASE_MAP[key]
@@ -212,7 +216,9 @@ class MockIsolationAPI:
 
     def isolate(self, host_id: str, reason: str, auth_token: str) -> IsolationTicket:
         """Isolate ``host_id`` idempotently after validating ``auth_token``."""
-        if not isinstance(auth_token, str) or not hmac.compare_digest(auth_token, self.token):
+        if not isinstance(auth_token, str) or not hmac.compare_digest(
+            auth_token.encode("utf-8"), self.token.encode("utf-8")
+        ):
             raise AuthorizationError("invalid containment authorisation token")
         if not host_id or not host_id.strip():
             raise ValueError("host_id must be non-empty")

@@ -216,3 +216,18 @@ def test_tampered_non_ascii_key_id_bad_b64_and_tampered_config_fail_closed(
     arr_json = tmp_path / "arr.json"
     arr_json.write_text("[]", encoding="utf-8")
     assert main(["verify", "--blob", str(arr_json), "--expected", "0" * 64]) == EXIT_USAGE
+    assert MockAttestation(store).verify(blob, "\u00e9").status == "ATTESTATION_FAILED"
+    weights_file = tmp_path / "w.bin"
+    weights_file.write_bytes(SAMPLE_WEIGHTS)
+    assert (
+        main(
+            [
+                "seal",
+                "--weights",
+                str(weights_file),
+                "--out",
+                str(tmp_path / "missing_dir" / "sealed.json"),
+            ]
+        )
+        == EXIT_USAGE
+    )

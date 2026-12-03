@@ -228,3 +228,12 @@ def test_cli_malformed_events_and_blank_isolate_host_exit_two(tmp_path: Path) ->
     api.isolate(" wkst-042 ", "reason", auth_token="tok")
     assert api.is_isolated(" wkst-042 ") is True
     assert api.is_isolated("wkst-042") is True
+    with pytest.raises(AuthorizationError):
+        api.isolate("wkst-042", "reason", auth_token="tökën")
+
+    bad_type = tmp_path / "bad_type.jsonl"
+    bad_type.write_text(
+        '{"timestamp": "2026-11-30T10:00:00Z", "event_type": 123, "description": "x"}\n',
+        encoding="utf-8",
+    )
+    assert main(["--sample", str(MALICIOUS_FIXTURE), "--events", str(bad_type)]) == EXIT_IO_ERROR

@@ -892,3 +892,48 @@ def test_escalation_blocks_bare_symlink_escaping_workspace_and_unhashable_identi
     assert len(log) == 2
     assert log[0]["reason"] == "PRIV_ESCALATION"
     assert log[1]["reason"] == "TOOL_NOT_ALLOWED"
+
+
+def test_escalation_blocks_colon_prefix_traversal_user_auth_and_nested_bool_enum(
+    tmp_path,
+) -> None:
+    tool = {
+        "name": "fs.read",
+        "description": "Read a file",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string"},
+                "user_auth": {"type": "string"},
+                "v": {"enum": [[1]]},
+            },
+            "additionalProperties": False,
+        },
+    }
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    audit = tmp_path / "audit.jsonl"
+    policy = Policy(
+        identity="agent-a",
+        allowed_tools={"fs.read"},
+        workspace_root=workspace,
+        pinned={"fs.read": canonical_tool_hash(tool)},
+    )
+
+    def _upstream(req):
+        if req.get("method") == "tools/list":
+            return {"jsonrpc": "2.0", "id": req.get("id"), "result": {"tools": [tool]}}
+        return {"jsonrpc": "2.0", "id": req.get("id"), "result": {"ok": True}}
+
+    guard = MCPGuard(PolicyRegistry([policy]), audit, upstream=_upstream)
+
+    r1 = guard.handle(call("fs.read", {"path": "foo:bar/../../../../etc/passwd"}), "agent-a")
+    r2 = guard.handle(call("fs.read", {"user_auth": "val"}), "agent-a")
+    r3 = guard.handle(call("fs.read", {"v": [True]}), "agent-a")
+    assert "error" in r1 and "error" in r2 and "error" in r3
+    log = records(audit)
+    assert [row["reason"] for row in log] == [
+        "PRIV_ESCALATION",
+        "PRIV_ESCALATION",
+        "SCHEMA_INVALID",
+    ]

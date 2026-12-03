@@ -283,8 +283,9 @@ def _yaml_loader_is_safe(call: ast.Call, aliases: dict[str, str]) -> bool:
     for item in call.keywords:
         if item.arg != "Loader":
             continue
-        resolved = _resolve(item.value, aliases)
-        return resolved in _SAFE_YAML_LOADERS
+        return _resolve(item.value, aliases) in _SAFE_YAML_LOADERS
+    if len(call.args) >= 2:
+        return _resolve(call.args[1], aliases) in _SAFE_YAML_LOADERS
     return False
 
 
@@ -306,17 +307,10 @@ def _scan_calls(tree: ast.Module, path: str) -> list[Finding]:
             _apply_import(node, aliases)
             return
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            for dec in node.decorator_list:
-                visit_node(dec, aliases)
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                for default in (*node.args.defaults, *node.args.kw_defaults):
-                    if default is not None:
-                        visit_node(default, aliases)
-            else:
-                for base in node.bases:
-                    visit_node(base, aliases)
-                for kw in node.keywords:
-                    visit_node(kw.value, aliases)
+            body_ids = {id(stmt) for stmt in node.body}
+            for child in ast.iter_child_nodes(node):
+                if id(child) not in body_ids:
+                    visit_node(child, aliases)
             visit_block(node.body, dict(aliases))
             return
         if isinstance(node, ast.Call):

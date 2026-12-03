@@ -375,3 +375,13 @@ def test_imports_deduplicated_and_cli_syntax_error_exits_two(tmp_path):
     bad_utf8 = tmp_path / "binary.py"
     bad_utf8.write_bytes(b"\xff\xfe\x00\x80")
     assert main([str(bad_utf8)]) == 2
+
+
+def test_dangerous_calls_in_annotations_and_positional_yaml_safe_loader(tmp_path):
+    source = "def f[T: eval('1')](x: exec('2')) -> compile('3', '', 'eval'):\n    pass\n"
+    report = audit_source(_module(tmp_path, source, name="ann.py"), [], frozenset())
+    assert _rule_ids(report) == [DANGEROUS_CALL, DANGEROUS_CALL, DANGEROUS_CALL]
+
+    safe_pos = "import yaml\nyaml.load('a: 1', yaml.SafeLoader)\n"
+    rep_safe = audit_source(_module(tmp_path, safe_pos, name="pos.py"), ["yaml"], frozenset())
+    assert rep_safe.findings == []

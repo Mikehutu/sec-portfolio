@@ -56,8 +56,10 @@ class MockAttestation:
 
         cfg = blob.config if config is None else config
         actual = measurement(plaintext, cfg)
-        matches_expected = hmac.compare_digest(actual, expected_measurement)
-        matches_stored = hmac.compare_digest(actual, blob.measurement)
+        expected_str = expected_measurement if isinstance(expected_measurement, str) else ""
+        stored_str = blob.measurement if isinstance(blob.measurement, str) else ""
+        matches_expected = hmac.compare_digest(actual.encode("utf-8"), expected_str.encode("utf-8"))
+        matches_stored = hmac.compare_digest(actual.encode("utf-8"), stored_str.encode("utf-8"))
         if matches_expected and matches_stored:
             return AttestationResult(
                 status="OK",

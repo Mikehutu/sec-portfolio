@@ -58,7 +58,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             return EXIT_USAGE
         config = {"model": args.model_name, "version": 1}
         blob = store.seal(weights, config)
-        blob.write_to(Path(args.out))
+        try:
+            blob.write_to(Path(args.out))
+        except OSError as exc:
+            print(f"enclave: cannot write sealed blob: {exc}", file=sys.stderr)
+            return EXIT_USAGE
         out = {
             "hardware_tee": False,
             "key_id": blob.key_id,
