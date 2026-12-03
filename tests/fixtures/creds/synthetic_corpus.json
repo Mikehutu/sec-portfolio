@@ -1,0 +1,26 @@
+[
+  {
+    "id": "SYN-BREACH-001",
+    "synthetic": true,
+    "hash_prefix": "debc3",
+    "hash_suffix": "fd0d5b290bd2a736a8e9b9300de4b018496344a4a42feb75c05cd88a5e3",
+    "source": "synthetic-fixture-feed-v1",
+    "first_seen": "2026-11-01T00:00:00Z"
+  },
+  {
+    "id": "SYN-BREACH-002",
+    "synthetic": true,
+    "hash_prefix": "00000",
+    "hash_suffix": "11111111111111111111111111111111111111111111111111111111111",
+    "source": "synthetic-fixture-feed-v1",
+    "first_seen": "2026-11-02T00:00:00Z"
+  },
+  {
+    "id": "SYN-BREACH-003",
+    "synthetic": true,
+    "hash_prefix": "aaaaa",
+    "hash_suffix": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "source": "synthetic-fixture-feed-v1",
+    "first_seen": "2026-11-03T00:00:00Z"
+  }
+]

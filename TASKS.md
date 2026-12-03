@@ -198,8 +198,8 @@
 ### Module: `s11-credmon`
 
 
-- [ ] Read docs/plans/s11-credmon.md
-- [ ] Confirm target files:
+- [x] Read docs/plans/s11-credmon.md
+- [x] Confirm target files:
       src/sec_portfolio/credmon/__init__.py,
       src/sec_portfolio/credmon/README.md,
       src/sec_portfolio/credmon/__main__.py,
@@ -207,13 +207,13 @@
       src/sec_portfolio/credmon/report.py,
       tests/test_credmon.py,
       tests/fixtures/creds/
-- [ ] Implementation: synthetic corpus matcher, notification-only report
-- [ ] Tests: 1 match, 0 reset actions, synthetic corpus enforced
+- [x] Implementation: synthetic corpus matcher, notification-only report
+- [x] Tests: 1 match, 0 reset actions, synthetic corpus enforced
 
 **Module Checkpoint:**
-- [ ] Plan validated
-- [ ] `pytest -q tests/test_credmon.py` exits 0
-- [ ] Merged to main
+- [x] Plan validated
+- [x] `pytest -q tests/test_credmon.py` exits 0
+- [x] Merged to main
 
 ### Module: `s12-framework-audit`
 

@@ -1,0 +1,20 @@
+[
+  {
+    "key_id": "SYNTHETIC-KEY-001",
+    "principal": "svc-build-bot",
+    "created_at": "2026-01-10T08:00:00Z",
+    "last_used_at": "2026-11-29T12:00:00Z"
+  },
+  {
+    "key_id": "SYNTHETIC-KEY-002",
+    "principal": "svc-metrics-reader",
+    "created_at": "2026-03-15T08:00:00Z",
+    "last_used_at": "2026-11-28T09:00:00Z"
+  },
+  {
+    "key_id": "SYNTHETIC-KEY-003",
+    "principal": "svc-archive-worker",
+    "created_at": "2026-06-01T08:00:00Z",
+    "last_used_at": null
+  }
+]
