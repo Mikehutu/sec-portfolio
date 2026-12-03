@@ -40,6 +40,8 @@ def _load_events(path: Path) -> list[IncidentEvent]:
             obj = json.loads(raw)
         except json.JSONDecodeError as exc:
             raise ValueError(f"events line {line_no}: invalid JSON: {exc}") from exc
+        if not isinstance(obj, dict):
+            raise ValueError(f"events line {line_no}: expected JSON object")
         events.append(
             IncidentEvent(
                 timestamp=obj.get("timestamp", ""),
@@ -89,10 +91,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             return EXIT_IO_ERROR
         report["timeline"] = tl.to_dict()
 
-    if args.isolate_host:
+    if args.isolate_host is not None:
         token = "mock-session-token"
         api = MockIsolationAPI(token=token)
-        ticket = api.isolate(args.isolate_host, "cli mock containment", auth_token=token)
+        try:
+            ticket = api.isolate(args.isolate_host, "cli mock containment", auth_token=token)
+        except ValueError as exc:
+            print(f"ir: isolate error: {exc}", file=sys.stderr)
+            return EXIT_IO_ERROR
         report["mock_containment"] = {
             "ticket_id": ticket.ticket_id,
             "host_id": ticket.host_id,

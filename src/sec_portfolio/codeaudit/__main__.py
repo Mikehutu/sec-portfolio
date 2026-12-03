@@ -98,7 +98,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             _names(args.declared),
             frozenset(_names(args.allowlist)),
         )
-    except OSError as error:
+    except (OSError, SyntaxError, UnicodeDecodeError, RecursionError) as error:
         print(f"codeaudit: cannot read {args.path}: {error}")
         return 2
 

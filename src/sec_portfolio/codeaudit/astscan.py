@@ -44,8 +44,11 @@ RULE_IDS: tuple[str, ...] = (
 #: name is never executed by this module.
 _CALL_RULES: dict[str, tuple[str, str, str]] = {
     "eval": (DANGEROUS_CALL, "high", "eval() executes arbitrary code"),
+    "builtins.eval": (DANGEROUS_CALL, "high", "eval() executes arbitrary code"),
     "exec": (DANGEROUS_CALL, "high", "exec() executes arbitrary code"),
+    "builtins.exec": (DANGEROUS_CALL, "high", "exec() executes arbitrary code"),
     "compile": (DANGEROUS_CALL, "high", "compile() builds an executable code object"),
+    "builtins.compile": (DANGEROUS_CALL, "high", "compile() builds an executable code object"),
     "os.system": (DANGEROUS_CALL, "high", "os.system() hands the command to a shell"),
     "tempfile.mktemp": (
         DANGEROUS_CALL,
@@ -56,8 +59,27 @@ _CALL_RULES: dict[str, tuple[str, str, str]] = {
 }
 
 _SUBPROCESS_PREFIX = "subprocess."
-_YAML_LOAD_NAMES = frozenset({"yaml.load", "yaml.unsafe_load"})
-_SAFE_YAML_LOADERS = ("SafeLoader", "CSafeLoader")
+_YAML_LOAD = "yaml.load"
+_YAML_UNSAFE_LOAD = "yaml.unsafe_load"
+_SAFE_YAML_LOADERS = frozenset({"yaml.SafeLoader", "yaml.CSafeLoader"})
+_STAR_IMPORT_SYMBOLS: dict[str, dict[str, str]] = {
+    "os": {"system": "os.system"},
+    "pickle": {"loads": "pickle.loads"},
+    "tempfile": {"mktemp": "tempfile.mktemp"},
+    "yaml": {
+        "load": "yaml.load",
+        "unsafe_load": "yaml.unsafe_load",
+        "SafeLoader": "yaml.SafeLoader",
+        "CSafeLoader": "yaml.CSafeLoader",
+    },
+    "subprocess": {
+        "run": "subprocess.run",
+        "Popen": "subprocess.Popen",
+        "call": "subprocess.call",
+        "check_call": "subprocess.check_call",
+        "check_output": "subprocess.check_output",
+    },
+}
 
 #: Splits a declared entry into its name: extras, specifiers and environment
 #: markers are dropped (``pydantic[email]>=2.7`` -> ``pydantic``).
@@ -165,14 +187,17 @@ def _scan_imports(
     allowlist: Set[str],
 ) -> tuple[list[ImportRecord], list[Finding]]:
     records: list[ImportRecord] = []
+    seen_modules: set[str] = set()
     findings: list[Finding] = []
 
     for node in _import_nodes(tree):
         for module in _imported_modules(node):
             classification = _classify(module, declared, allowlist)
-            records.append(
-                ImportRecord(module=module, classification=classification, line=node.lineno)
-            )
+            if module not in seen_modules:
+                seen_modules.add(module)
+                records.append(
+                    ImportRecord(module=module, classification=classification, line=node.lineno)
+                )
             if classification == HALLUCINATED:
                 findings.append(
                     Finding(
@@ -207,25 +232,22 @@ def _imported_modules(node: ast.Import | ast.ImportFrom) -> list[str]:
     return modules
 
 
-def _alias_map(tree: ast.Module) -> dict[str, str]:
-    """Map a local binding introduced by an import to its dotted origin."""
-    aliases: dict[str, str] = {}
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                if alias.asname:
-                    aliases[alias.asname] = alias.name
-                else:
-                    top_level = alias.name.split(".")[0]
-                    aliases[top_level] = top_level
-        elif isinstance(node, ast.ImportFrom):
-            if node.level or node.module is None:
+def _apply_import(node: ast.Import | ast.ImportFrom, aliases: dict[str, str]) -> None:
+    if isinstance(node, ast.Import):
+        for alias in node.names:
+            if alias.asname:
+                aliases[alias.asname] = alias.name
+            else:
+                top_level = alias.name.split(".")[0]
+                aliases[top_level] = top_level
+    elif isinstance(node, ast.ImportFrom):
+        if node.level or node.module is None:
+            return
+        for alias in node.names:
+            if alias.name == "*":
+                aliases.update(_STAR_IMPORT_SYMBOLS.get(node.module, {}))
                 continue
-            for alias in node.names:
-                if alias.name == "*":
-                    continue
-                aliases[alias.asname or alias.name] = f"{node.module}.{alias.name}"
-    return aliases
+            aliases[alias.asname or alias.name] = f"{node.module}.{alias.name}"
 
 
 def _dotted_name(node: ast.expr) -> str | None:
@@ -253,35 +275,66 @@ def _keyword_true(call: ast.Call, keyword: str) -> bool:
     for item in call.keywords:
         if item.arg != keyword:
             continue
-        return isinstance(item.value, ast.Constant) and item.value.value is True
+        return isinstance(item.value, ast.Constant) and bool(item.value.value)
     return False
 
 
-def _yaml_loader_is_safe(call: ast.Call) -> bool:
+def _yaml_loader_is_safe(call: ast.Call, aliases: dict[str, str]) -> bool:
     for item in call.keywords:
         if item.arg != "Loader":
             continue
-        loader = _dotted_name(item.value) or ""
-        return loader.rsplit(".", 1)[-1] in _SAFE_YAML_LOADERS
+        resolved = _resolve(item.value, aliases)
+        return resolved in _SAFE_YAML_LOADERS
     return False
 
 
 def _scan_calls(tree: ast.Module, path: str) -> list[Finding]:
-    aliases = _alias_map(tree)
+    """Walk the AST with lexical scope isolation so imports in one function cannot hide another."""
     findings: list[Finding] = []
 
-    for node in _call_nodes(tree):
-        target = _resolve(node.func, aliases)
-        if target is None:
-            continue
+    def visit_block(stmts: Sequence[ast.stmt], aliases: dict[str, str]) -> None:
+        # First pass within this scope records non-nested imports so forward calls resolve,
+        # while child scopes (functions/classes) copy ``aliases`` independently.
+        for stmt in stmts:
+            if isinstance(stmt, (ast.Import, ast.ImportFrom)):
+                _apply_import(stmt, aliases)
+        for stmt in stmts:
+            visit_node(stmt, aliases)
 
-        finding = _call_finding(target, node, path)
-        if finding is not None:
-            findings.append(finding)
+    def visit_node(node: ast.AST, aliases: dict[str, str]) -> None:
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            _apply_import(node, aliases)
+            return
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            for dec in node.decorator_list:
+                visit_node(dec, aliases)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                for default in (*node.args.defaults, *node.args.kw_defaults):
+                    if default is not None:
+                        visit_node(default, aliases)
+            else:
+                for base in node.bases:
+                    visit_node(base, aliases)
+                for kw in node.keywords:
+                    visit_node(kw.value, aliases)
+            visit_block(node.body, dict(aliases))
+            return
+        if isinstance(node, ast.Call):
+            target = _resolve(node.func, aliases)
+            if target is not None:
+                finding = _call_finding(target, node, path, aliases)
+                if finding is not None:
+                    findings.append(finding)
+        for child in ast.iter_child_nodes(node):
+            visit_node(child, aliases)
+
+    visit_block(tree.body, {})
     return findings
 
 
-def _call_finding(target: str, call: ast.Call, path: str) -> Finding | None:
+def _call_finding(
+    target: str, call: ast.Call, path: str, aliases: dict[str, str]
+) -> Finding | None:
     if target in _CALL_RULES:
         rule_id, severity, message = _CALL_RULES[target]
         return Finding(
@@ -301,7 +354,16 @@ def _call_finding(target: str, call: ast.Call, path: str) -> Finding | None:
             message=f"{target}(shell=True) passes the command to a shell",
         )
 
-    if target in _YAML_LOAD_NAMES and not _yaml_loader_is_safe(call):
+    if target == _YAML_UNSAFE_LOAD:
+        return Finding(
+            rule_id=UNSAFE_YAML,
+            severity="high",
+            path=path,
+            line=call.lineno,
+            message=f"{target}() can construct arbitrary objects",
+        )
+
+    if target == _YAML_LOAD and not _yaml_loader_is_safe(call, aliases):
         return Finding(
             rule_id=UNSAFE_YAML,
             severity="high",

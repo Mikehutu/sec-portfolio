@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from collections.abc import Sequence
 
@@ -27,7 +28,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    if args.eps < 0 or args.epochs < 1 or args.pgd_steps < 1:
+    if not math.isfinite(args.eps) or args.eps < 0 or args.epochs < 1 or args.pgd_steps < 1:
         print("vision: invalid numeric arguments", file=sys.stderr)
         return EXIT_USAGE
 

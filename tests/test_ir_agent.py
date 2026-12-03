@@ -196,3 +196,35 @@ def test_cli_end_to_end_and_error_exit_codes(
     assert main(["--sample", str(weak_file)]) == EXIT_RULE_ERROR
 
     assert main(["--sample", str(tmp_path / "missing.bin")]) == EXIT_IO_ERROR
+
+
+def test_iocs_extracts_full_domains_from_http_and_https_urls() -> None:
+    text = (
+        "fetch http://evil.invalid:8080/x "
+        "https://c2.example.invalid/beacon "
+        "https://sub.c2.example.invalid/stage"
+    )
+    iocs = extract_iocs(text)
+    assert iocs.domain == {
+        "evil.invalid",
+        "c2.example.invalid",
+        "sub.c2.example.invalid",
+    }
+
+
+def test_build_yara_rejects_non_hex_reference_injection() -> None:
+    iocs = IOCs(domain={"alpha.invalid", "beta.invalid"})
+    with pytest.raises(ValueError):
+        build_yara(iocs, 'deadbeef\n" } rule injected { condition: true } //')
+
+
+def test_cli_malformed_events_and_blank_isolate_host_exit_two(tmp_path: Path) -> None:
+    bad_events = tmp_path / "bad_events.jsonl"
+    bad_events.write_text("[1, 2, 3]\n", encoding="utf-8")
+    assert main(["--sample", str(MALICIOUS_FIXTURE), "--events", str(bad_events)]) == EXIT_IO_ERROR
+    assert main(["--sample", str(MALICIOUS_FIXTURE), "--isolate-host", "   "]) == EXIT_IO_ERROR
+
+    api = MockIsolationAPI(token="tok")
+    api.isolate(" wkst-042 ", "reason", auth_token="tok")
+    assert api.is_isolated(" wkst-042 ") is True
+    assert api.is_isolated("wkst-042") is True

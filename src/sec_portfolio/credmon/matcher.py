@@ -142,20 +142,27 @@ def load_corpus(path: Path) -> list[CorpusRecord]:
         if not _HEX5_RE.match(prefix) or not _HEX59_RE.match(suffix):
             raise ValueError(f"record {idx} has malformed SHA-256 prefix/suffix")
 
-        record_id = str(item.get("id", "")).strip()
-        source = str(item.get("source", "")).strip()
-        first_seen = str(item.get("first_seen", "")).strip()
-        if not record_id or not source or not first_seen:
-            raise ValueError(f"record {idx} missing required id/source/first_seen fields")
+        record_id = item.get("id")
+        source = item.get("source")
+        first_seen = item.get("first_seen")
+        if (
+            not isinstance(record_id, str)
+            or not record_id.strip()
+            or not isinstance(source, str)
+            or not source.strip()
+            or not isinstance(first_seen, str)
+            or not first_seen.strip()
+        ):
+            raise ValueError(f"record {idx} missing required string id/source/first_seen fields")
 
         records.append(
             CorpusRecord(
-                id=record_id,
+                id=record_id.strip(),
                 synthetic=True,
                 hash_prefix=prefix,
                 hash_suffix=suffix,
-                source=source,
-                first_seen=first_seen,
+                source=source.strip(),
+                first_seen=first_seen.strip(),
             )
         )
     return records
@@ -175,7 +182,7 @@ def match(
     for record in corpus:
         if record.synthetic is not True:
             raise NonSyntheticCorpus(f"corpus record {record.id!r} is not marked synthetic")
-        buckets[record.hash_prefix].append(record)
+        buckets[record.hash_prefix.lower()].append(record)
         sources.add(record.source)
 
     matches: list[ExposureMatch] = []
@@ -185,7 +192,7 @@ def match(
         prefix, suffix = hash_secret(candidate)
         bucket = buckets.get(prefix, [])
         for record in bucket:
-            if hmac.compare_digest(suffix, record.hash_suffix):
+            if hmac.compare_digest(suffix, record.hash_suffix.lower()):
                 matches.append(
                     ExposureMatch(
                         key_id=iam_key.key_id,

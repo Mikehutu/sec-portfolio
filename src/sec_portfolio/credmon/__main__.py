@@ -30,8 +30,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _load_inventory(path: Path) -> list[IamKey]:
     raw = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(raw, list):
-        raise ValueError("inventory JSON must be a list")
+    if not isinstance(raw, list) or not all(isinstance(item, dict) for item in raw):
+        raise ValueError("inventory JSON must be a list of objects")
     return [
         IamKey(
             key_id=str(item["key_id"]),
@@ -57,7 +57,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         inventory = _load_inventory(Path(args.inventory))
         candidates = _load_candidates(Path(args.candidates))
         report = match(inventory, corpus, candidates)
-    except (OSError, ValueError, KeyError, NonSyntheticCorpus) as exc:
+    except (OSError, ValueError, KeyError, TypeError, NonSyntheticCorpus) as exc:
         print(f"credmon: {exc}", file=sys.stderr)
         return EXIT_ERROR
 

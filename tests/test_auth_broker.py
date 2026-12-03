@@ -947,3 +947,39 @@ def test_cli_revoke_on_malformed_revocations_file_is_a_config_error(tmp_path, ca
     # breaks the documented exit-code contract.
     assert cli_main([*base, "revoke", "--jti", "abc"]) == 2
     assert "config error" in capsys.readouterr().err
+
+
+def test_huge_integer_in_header_is_malformed_not_value_error(tmp_path) -> None:
+    from sec_portfolio.authbroker.tokens import MALFORMED, b64url_encode
+
+    broker = make_broker()
+    huge_header = b64url_encode(b'{"alg":"HS256","x":' + b"9" * 5000 + b"}")
+    token = f"{huge_header}.e30.AAAA"
+    with pytest.raises(TokenError) as exc_info:
+        broker.verify(token, [])
+    assert exc_info.value.code == MALFORMED
+
+    clients = tmp_path / "clients.json"
+    clients.write_text(json.dumps({"reader": ["logs:read"]}), encoding="utf-8")
+    key = tmp_path / "key.hex"
+    key.write_text(KEY.hex(), encoding="utf-8")
+    revocations = tmp_path / "revoked.json"
+    revocations.write_text("[]", encoding="utf-8")
+    code = cli_main(
+        [
+            "--clients",
+            str(clients),
+            "--key-file",
+            str(key),
+            "--audience",
+            "aud-sec-portfolio",
+            "--issuer",
+            "iss-sec-portfolio",
+            "--revocations",
+            str(revocations),
+            "verify",
+            "--token",
+            token,
+        ]
+    )
+    assert code == 1

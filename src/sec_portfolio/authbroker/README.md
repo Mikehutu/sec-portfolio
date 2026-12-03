@@ -116,7 +116,7 @@ untrusted network, and do not treat a token as evidence that the client is who i
 ## CLI
 
 ```bash
-python -m sec_portfolio.authbroker \
+PYTHONPATH=src .venv/bin/python -m sec_portfolio.authbroker \
     --clients clients.json --key-file key.hex \
     --audience aud-sec-portfolio --issuer iss-sec-portfolio \
     issue --client-id worker --scope logs:read --ttl 300

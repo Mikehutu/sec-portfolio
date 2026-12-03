@@ -47,7 +47,11 @@ def main(argv: Sequence[str] | None = None, provider: Provider | None = None) ->
     payload["input"] = str(args.input)
     payload["events_ingested"] = len(events)
     payload["noise_budget"] = args.noise_budget
-    args.out.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    try:
+        args.out.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    except OSError as exc:
+        print(f"logtriage: cannot write {args.out}: {exc}", file=sys.stderr)
+        return EXIT_INPUT_ERROR
     return EXIT_REPORT_ERRORS if report.errors else EXIT_OK
 
 

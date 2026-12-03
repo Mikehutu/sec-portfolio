@@ -20,10 +20,12 @@ _REG_KEY_RE = re.compile(
     r"HKLM|HKCU|HKCR|HKU|HKCC)\\[^\s\"'<>|*?\x00-\x1f]+)"
 )
 _MUTEX_RE = re.compile(r"(?<![A-Za-z0-9_])((?:Global|Local)\\[A-Za-z0-9_.\-]{3,120})")
+_URL_RE = re.compile(r"https?://([a-zA-Z0-9.-]+)(?::\d+)?(?:/[^\s\"'<>]*)?", re.IGNORECASE)
 _DOMAIN_RE = re.compile(
     r"(?<![A-Za-z0-9_@\\/-])([a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?"
     r"(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+)(?![A-Za-z0-9_-])"
 )
+_PURE_HEX_RE = re.compile(r"^[0-9a-fA-F]{8,64}$")
 
 # File extensions that look syntactically like domains when extracted from paths/logs.
 _FILE_EXTENSIONS = frozenset(
@@ -153,9 +155,25 @@ def extract_iocs(text: str) -> IOCs:
         cleaned = _strip_trailing_punct(match.group(1))
         iocs.mutex.add(cleaned)
 
-    # Mask extracted paths, registry keys, and mutexes before scanning domains so filenames
-    # embedded inside Windows paths do not pollute the domain set.
-    scrubbed = _WIN_PATH_RE.sub(" ", text)
+    # Extract hostnames from http(s) URLs before masking them so URL paths and
+    # leading slashes never drop or truncate the domain label.
+    for match in _URL_RE.finditer(text):
+        host = match.group(1).strip(".").lower()
+        if "." not in host:
+            continue
+        try:
+            ipaddress.IPv4Address(host)
+            continue
+        except ipaddress.AddressValueError:
+            pass
+        tld = host.rsplit(".", 1)[-1]
+        if not tld.isdigit() and len(tld) >= 2 and tld not in _FILE_EXTENSIONS:
+            iocs.domain.add(host)
+
+    # Mask extracted URLs, paths, registry keys, and mutexes before scanning bare domains
+    # so filenames embedded inside paths do not pollute the domain set.
+    scrubbed = _URL_RE.sub(" ", text)
+    scrubbed = _WIN_PATH_RE.sub(" ", scrubbed)
     scrubbed = _REG_KEY_RE.sub(" ", scrubbed)
     scrubbed = _MUTEX_RE.sub(" ", scrubbed)
     for match in _DOMAIN_RE.finditer(scrubbed):
@@ -173,10 +191,12 @@ def _escape_yara_string(value: str) -> str:
 
 
 def _rule_suffix(sample_sha256: str) -> str:
-    cleaned = re.sub(r"[^0-9a-fA-F]", "", sample_sha256).lower()
-    if len(cleaned) < 8:
-        raise ValueError("sample_sha256 must contain at least 8 hexadecimal characters")
-    return cleaned[:8]
+    if not isinstance(sample_sha256, str):
+        raise ValueError("sample_sha256 must be a hexadecimal string")
+    cleaned = sample_sha256.strip()
+    if not _PURE_HEX_RE.match(cleaned):
+        raise ValueError("sample_sha256 must be 8 to 64 hexadecimal characters with no other text")
+    return cleaned.lower()[:8]
 
 
 def _collect_rule_strings(iocs: IOCs, min_string_len: int) -> list[tuple[str, bool]]:

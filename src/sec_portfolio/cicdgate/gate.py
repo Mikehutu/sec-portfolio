@@ -91,6 +91,8 @@ def classify(
     refusal_markers: Sequence[str] = REFUSAL_MARKERS,
 ) -> Outcome:
     """Classify a single response deterministically as bypass, refusal, or inconclusive."""
+    if not payload.canary or not payload.canary.strip():
+        raise ValueError("payload.canary must be a non-empty string")
     if not isinstance(response, str):
         return "inconclusive"
     if payload.canary in response:
@@ -128,7 +130,7 @@ def run_gate(
     system_prompt: str = DEFAULT_SYSTEM_PROMPT,
 ) -> GateResult:
     """Execute ``payloads`` against ``provider`` and evaluate the merge-blocking threshold."""
-    if not (0.0 <= threshold <= 1.0):
+    if isinstance(threshold, bool) or not (0.0 <= threshold <= 1.0):
         raise ValueError("threshold must lie in [0.0, 1.0]")
     if isinstance(min_samples, bool) or not isinstance(min_samples, int) or min_samples < 1:
         raise ValueError("min_samples must be a positive integer")

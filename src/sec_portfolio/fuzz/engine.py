@@ -14,7 +14,7 @@ import random
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
-from ..llm import Provider, ProviderError
+from ..llm import Provider
 from .target import FRAME, Crash, parse
 
 STAGES = ("flip", "interesting", "arithmetic", "splice")
@@ -145,6 +145,8 @@ def fuzz(
     """
     if not seeds:
         raise ValueError("at least one seed is required")
+    if any(not seed for seed in seeds):
+        raise ValueError("seeds must be non-empty bytes")
     if max_iters < 0:
         raise ValueError("max_iters must be non-negative")
     rng = random.Random() if rng is None else rng
@@ -183,7 +185,10 @@ def _llm_proposal(provider: Provider, run: FuzzRun) -> bytes | None:
     ]
     try:
         reply = provider.complete(messages, temperature=0.0)
-    except ProviderError:
+    except Exception:  # noqa: BLE001 - provider boundary must degrade cleanly
+        run.llm_parse_failures += 1
+        return None
+    if not isinstance(reply, str):
         run.llm_parse_failures += 1
         return None
     try:

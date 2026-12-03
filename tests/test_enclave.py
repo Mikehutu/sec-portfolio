@@ -188,3 +188,31 @@ def test_cli_seal_and_verify_round_trip(
 
     rc_bad = main(["verify", "--blob", str(blob_path), "--expected", "0" * 64])
     assert rc_bad == EXIT_ATTEST_FAIL
+
+
+def test_tampered_non_ascii_key_id_bad_b64_and_tampered_config_fail_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = SealStore("strict-pass", iterations=20_000)
+    blob = store.seal(SAMPLE_WEIGHTS, SAMPLE_CONFIG)
+
+    non_ascii_blob = replace(blob, key_id="bad-\u00e9")
+    with pytest.raises(KeyUnavailable):
+        store.unseal(non_ascii_blob)
+    assert MockAttestation(store).verify(non_ascii_blob, blob.measurement).status == (
+        "ATTESTATION_FAILED"
+    )
+
+    tampered_cfg = replace(blob, config={**blob.config, "model": "tampered"})
+    with pytest.raises(KeyUnavailable):
+        store.unseal(tampered_cfg)
+
+    bad_b64 = json.loads(blob.to_json())
+    bad_b64["salt"] = "!!!not-base64!!!" + bad_b64["salt"]
+    with pytest.raises(ValueError):
+        SealedBlob.from_json(json.dumps(bad_b64))
+
+    monkeypatch.setenv("ENCLAVE_PASSPHRASE", "strict-pass")
+    arr_json = tmp_path / "arr.json"
+    arr_json.write_text("[]", encoding="utf-8")
+    assert main(["verify", "--blob", str(arr_json), "--expected", "0" * 64]) == EXIT_USAGE

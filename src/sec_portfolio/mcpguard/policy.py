@@ -150,9 +150,11 @@ class PolicyRegistry:
         self._policies[policy.identity] = policy
 
     def get(self, identity: str) -> Policy:
+        if not isinstance(identity, str):
+            raise PolicyDenied(ReasonCode.TOOL_NOT_ALLOWED, "unknown identity")
         try:
             return self._policies[identity]
-        except KeyError:
+        except (KeyError, TypeError):
             raise PolicyDenied(ReasonCode.TOOL_NOT_ALLOWED, "unknown identity") from None
 
     def __contains__(self, identity: object) -> bool:
@@ -162,15 +164,20 @@ class PolicyRegistry:
         return len(self._policies)
 
 
-def _walk(value: Any) -> Iterator[tuple[str, Any]]:
-    """Yield every ``(key, value)`` pair in a nested argument structure."""
+def _walk(value: Any, parent_key: str = "") -> Iterator[tuple[str, Any]]:
+    """Yield every ``(key, value)`` pair in a nested argument structure, including list items."""
     if isinstance(value, Mapping):
         for key, item in value.items():
-            yield str(key), item
-            yield from _walk(item)
+            key_str = str(key)
+            yield key_str, item
+            yield from _walk(item, key_str)
     elif isinstance(value, (list, tuple)):
-        for item in value:
-            yield from _walk(item)
+        for index, item in enumerate(value):
+            elem_key = f"{parent_key}[{index}]" if parent_key else f"[{index}]"
+            if isinstance(item, (Mapping, list, tuple)):
+                yield from _walk(item, elem_key)
+            else:
+                yield elem_key, item
 
 
 def _decode_percent(text: str) -> str:
@@ -240,7 +247,16 @@ def _outside_workspace(root: Path, value: str) -> bool:
     # an encoded or backslash traversal names the same escaping path.
     path = path.replace("\\", "/")
     if scheme is None and not (path.startswith(("/", "~", ".")) or "/" in path):
-        return False  # a bare token such as "notes.txt" is not a path expression
+        # A bare token such as "notes.txt" is allowed unless it names a symlink
+        # inside workspace_root that resolves outside the workspace.
+        try:
+            bare = root / path
+            if not bare.is_symlink():
+                return False
+            resolved_bare = bare.resolve()
+        except (OSError, RuntimeError, ValueError):
+            return True
+        return resolved_bare != root and not resolved_bare.is_relative_to(root)
     if _DRIVE_PATH_RE.match(path.lstrip("/")):
         return True  # file:///C:/... names a Windows path, outside this root
     candidate = Path(path).expanduser()

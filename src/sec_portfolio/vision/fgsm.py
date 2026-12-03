@@ -99,6 +99,8 @@ def adversarial_train(
     arr_y = np.asarray(y, dtype=np.int64)
     if arr_x.ndim != 2:
         raise ValueError(f"expected 2D array X, got shape {arr_x.shape}")
+    if epochs < 1:
+        raise ValueError("epochs must be at least 1")
     inferred_classes = int(np.max(arr_y)) + 1 if n_classes is None else n_classes
     model = SoftmaxClassifier(arr_x.shape[1], inferred_classes, seed=seed)
     step_size = (eps / max(pgd_steps, 1)) * 1.5 if eps > 0 else 0.01

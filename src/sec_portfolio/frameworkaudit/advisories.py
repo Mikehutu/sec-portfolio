@@ -85,16 +85,18 @@ def compare_versions(left: str, right: str, ecosystem: str) -> int:
             return 0
         return -1 if l_pre < r_pre else 1
 
-    try:
-        vl = Version(left.strip())
-        vr = Version(right.strip())
-    except InvalidVersion as exc:
-        raise ValueError(f"invalid PyPI version in comparison ({left!r}, {right!r})") from exc
-    if vl < vr:
-        return -1
-    if vl > vr:
-        return 1
-    return 0
+    if eco == "pypi":
+        try:
+            vl = Version(left.strip())
+            vr = Version(right.strip())
+        except InvalidVersion as exc:
+            raise ValueError(f"invalid PyPI version in comparison ({left!r}, {right!r})") from exc
+        if vl < vr:
+            return -1
+        if vl > vr:
+            return 1
+        return 0
+    raise ValueError(f"unsupported ecosystem {ecosystem!r}; expected 'PyPI' or 'npm'")
 
 
 def is_version_affected(pinned: str, advisory: Advisory) -> bool:

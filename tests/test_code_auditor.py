@@ -325,3 +325,53 @@ def test_cli_sbom_output_is_cyclonedx(capsys):
 def test_cli_missing_file_exits_two(capsys):
     assert main(["/nonexistent/path.py"]) == 2
     assert "cannot read" in capsys.readouterr().out
+
+
+def test_scoped_imports_do_not_hide_dangerous_calls(tmp_path):
+    source = (
+        "def a(x):\n"
+        "    from pickle import loads\n"
+        "    return loads(x)\n\n"
+        "def b(y):\n"
+        "    from json import loads\n"
+        "    return loads(y)\n"
+    )
+    report = audit_source(_module(tmp_path, source), [], frozenset())
+    assert _rule_ids(report) == [PICKLE_LOAD]
+    assert report.findings[0].line == 3
+
+
+def test_yaml_spoofed_loader_unsafe_load_and_truthy_shell_flagged(tmp_path):
+    source = (
+        "import yaml\n"
+        "import evil\n"
+        "import subprocess\n"
+        "import builtins\n"
+        "from os import *\n"
+        "yaml.load(data, Loader=evil.SafeLoader)\n"
+        "yaml.unsafe_load(data, Loader=yaml.SafeLoader)\n"
+        "subprocess.run('id', shell=1)\n"
+        "builtins.eval('1')\n"
+        "system('id')\n"
+    )
+    report = audit_source(_module(tmp_path, source), ["yaml", "evil"], frozenset())
+    assert _rule_ids(report) == [
+        UNSAFE_YAML,
+        UNSAFE_YAML,
+        SHELL_TRUE,
+        DANGEROUS_CALL,
+        DANGEROUS_CALL,
+    ]
+
+
+def test_imports_deduplicated_and_cli_syntax_error_exits_two(tmp_path):
+    source = "import xml.etree.ElementTree\nfrom xml.sax import parse\n"
+    report = audit_source(_module(tmp_path, source), [], frozenset())
+    assert [r.module for r in report.imports] == ["xml"]
+
+    bad_syntax = _module(tmp_path, "def broken(:\n", name="broken.py")
+    assert main([str(bad_syntax)]) == 2
+
+    bad_utf8 = tmp_path / "binary.py"
+    bad_utf8.write_bytes(b"\xff\xfe\x00\x80")
+    assert main([str(bad_utf8)]) == 2

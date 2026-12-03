@@ -71,7 +71,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         blob = SealedBlob.read_from(Path(args.blob))
-    except (OSError, ValueError, KeyError) as exc:
+    except (OSError, ValueError, KeyError, TypeError) as exc:
         print(f"enclave: cannot load blob: {exc}", file=sys.stderr)
         return EXIT_USAGE
 

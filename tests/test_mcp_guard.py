@@ -809,3 +809,86 @@ def test_cli_dry_run_writes_one_record_per_request(tmp_path, capsys):
     assert log[1]["reason"] == "UPSTREAM_ERROR"  # dry run: no live server, not forwarded
     assert log[2]["reason"] == "PRIV_ESCALATION"
     assert log[3]["identity"] == "ghost"
+
+
+def test_escalation_blocks_path_and_shell_inside_array_arguments(tmp_path) -> None:
+    tool = {
+        "name": "batch.run",
+        "description": "Batch processor",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"items": {"type": "array", "items": {"type": "string"}}},
+            "required": ["items"],
+            "additionalProperties": False,
+        },
+    }
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    audit = tmp_path / "audit.jsonl"
+    policy = Policy(
+        identity="agent-a",
+        allowed_tools={"batch.run"},
+        workspace_root=workspace,
+        pinned={"batch.run": canonical_tool_hash(tool)},
+    )
+
+    def _upstream(req):
+        if req.get("method") == "tools/list":
+            return {"jsonrpc": "2.0", "id": req.get("id"), "result": {"tools": [tool]}}
+        return {"jsonrpc": "2.0", "id": req.get("id"), "result": {"ok": True}}
+
+    guard = MCPGuard(PolicyRegistry([policy]), audit, upstream=_upstream)
+
+    for bad_items in (["../../etc/passwd"], ["bash"], ["ok.txt", "/etc/shadow"]):
+        resp = guard.handle(call("batch.run", {"items": bad_items}), "agent-a")
+        assert "error" in resp
+    log = records(audit)
+    assert [row["reason"] for row in log] == [
+        "PRIV_ESCALATION",
+        "PRIV_ESCALATION",
+        "PRIV_ESCALATION",
+    ]
+
+
+def test_escalation_blocks_bare_symlink_escaping_workspace_and_unhashable_identity(
+    tmp_path,
+) -> None:
+    outside = tmp_path / "secret.txt"
+    outside.write_text("top-secret", encoding="utf-8")
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    (workspace / "escape_link.txt").symlink_to(outside)
+
+    tool = {
+        "name": "fs.read",
+        "description": "Read a file",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"path": {"type": "string"}},
+            "required": ["path"],
+            "additionalProperties": False,
+        },
+    }
+    audit = tmp_path / "audit.jsonl"
+    policy = Policy(
+        identity="agent-a",
+        allowed_tools={"fs.read"},
+        workspace_root=workspace,
+        pinned={"fs.read": canonical_tool_hash(tool)},
+    )
+
+    def _upstream(req):
+        if req.get("method") == "tools/list":
+            return {"jsonrpc": "2.0", "id": req.get("id"), "result": {"tools": [tool]}}
+        return {"jsonrpc": "2.0", "id": req.get("id"), "result": {"ok": True}}
+
+    guard = MCPGuard(PolicyRegistry([policy]), audit, upstream=_upstream)
+
+    resp_link = guard.handle(call("fs.read", {"path": "escape_link.txt"}), "agent-a")
+    assert "error" in resp_link
+    resp_unhashable = guard.handle(call("fs.read", {"path": "ok.txt"}), ["agent-a"])  # type: ignore[arg-type]
+    assert "error" in resp_unhashable
+    log = records(audit)
+    assert len(log) == 2
+    assert log[0]["reason"] == "PRIV_ESCALATION"
+    assert log[1]["reason"] == "TOOL_NOT_ALLOWED"

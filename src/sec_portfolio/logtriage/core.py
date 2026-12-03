@@ -9,6 +9,7 @@ minutes. Without byte accounting the byte term is withheld, never awarded.
 from __future__ import annotations
 
 import json
+import math
 import statistics
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -106,10 +107,11 @@ def _value(record: dict[str, Any], name: str, line_no: int) -> Any:
             detail = f"expected non-empty string, got {type(value).__name__}"
             raise LogParseError(name, detail, line_no)
         return value
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise LogParseError(name, f"expected number, got {type(value).__name__}", line_no)
-    if kind is int and not 1 <= value <= 65535:
-        raise LogParseError(name, f"out of range: {value}", line_no)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise LogParseError(name, f"expected finite number, got {type(value).__name__}", line_no)
+    if kind is int:
+        if not isinstance(value, int) or not 1 <= value <= 65535:
+            raise LogParseError(name, f"expected integer port 1..65535, got {value!r}", line_no)
     return value
 
 
@@ -233,7 +235,11 @@ def _parse_model_output(
         host, process, score = entry.get("host"), entry.get("process"), entry.get("score")
         if not isinstance(host, str) or not isinstance(process, str):
             errors.append(f"unparseable model finding: {entry!r}")
-        elif isinstance(score, bool) or not isinstance(score, (int, float)):
+        elif (
+            isinstance(score, bool)
+            or not isinstance(score, (int, float))
+            or not math.isfinite(score)
+        ):
             errors.append(f"unparseable model finding: {entry!r}")
         elif (host, process) not in allowed:
             errors.append(f"model finding for a candidate it was not given: {host}/{process}")
@@ -242,7 +248,9 @@ def _parse_model_output(
             reason = entry.get("reason")
             if clamped >= MODEL_MIN_SCORE:
                 text = reason if isinstance(reason, str) and reason else "model scored rare process"
-                alerts.append(Alert(MODEL_RULE_ID, host, None, None, round(clamped, 6), text))
+                alerts.append(
+                    Alert(MODEL_RULE_ID, host, None, None, round(clamped, 6), f"{process}: {text}")
+                )
     return alerts, errors
 
 
@@ -270,13 +278,12 @@ def triage(
                 model_alerts, parse_errors = _parse_model_output(raw, candidates)
                 alerts += model_alerts
                 errors += parse_errors
-    unique: dict[tuple[str, str, str | None, int | None], Alert] = {}
+    alerts.sort(key=lambda a: (-a.score, a.host, a.rule_id, a.dst_ip or "", a.dst_port or 0))
+    unique: dict[tuple[str, str, str | None, int | None, str], Alert] = {}
     for alert in alerts:
-        unique.setdefault((alert.host, alert.rule_id, alert.dst_ip, alert.dst_port), alert)
-    ordered = sorted(
-        unique.values(),
-        key=lambda a: (-a.score, a.host, a.rule_id, a.dst_ip or "", a.dst_port or 0),
-    )
+        extra = alert.evidence.split(":", 1)[0] if alert.rule_id == MODEL_RULE_ID else ""
+        unique.setdefault((alert.host, alert.rule_id, alert.dst_ip, alert.dst_port, extra), alert)
+    ordered = list(unique.values())
     kept = ordered[: max(0, noise_budget)]
     return TriageReport(
         alerts=kept,

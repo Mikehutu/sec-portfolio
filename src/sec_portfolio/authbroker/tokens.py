@@ -135,7 +135,7 @@ def _loads_object(raw: bytes) -> dict[str, Any]:
 
     try:
         data = json.loads(raw, object_pairs_hook=no_duplicates)
-    except (json.JSONDecodeError, UnicodeDecodeError):
+    except (json.JSONDecodeError, UnicodeDecodeError, ValueError, RecursionError):
         raise TokenError(MALFORMED, "segment is not JSON") from None
     if not isinstance(data, dict):
         raise TokenError(MALFORMED, "segment is not a JSON object")

@@ -208,7 +208,7 @@ class MockIsolationAPI:
             raise ValueError("MockIsolationAPI requires a non-empty authorisation token")
 
     def is_isolated(self, host_id: str) -> bool:
-        return host_id in self._isolated
+        return isinstance(host_id, str) and host_id.strip() in self._isolated
 
     def isolate(self, host_id: str, reason: str, auth_token: str) -> IsolationTicket:
         """Isolate ``host_id`` idempotently after validating ``auth_token``."""
