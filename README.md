@@ -206,8 +206,9 @@ offensive payloads. Contract and limits: src/sec_portfolio/frameworkaudit/README
 
 ## Honest notes
 
-- Verification used one model family (DeepSeek-V4.1-Flash-1017) because the independent
-  attestation service was unavailable. See docs/adr/0001-single-model-waiver.md.
+- Early Tier A slices (`s01`, `s04`, `s07`, `s08`) were initially built under a single-model
+  waiver (see docs/adr/0001-single-model-waiver.md); all 12 packages have since been
+  independently verified in isolated read-only audits by `gemini-4-hydrogen-high`.
 - Three projects are deliberately narrower than their source pitch: the enclave package
   makes no SGX claim, the credential package handles synthetic data only, and the
   framework package ships a disclosure workflow instead of an exploit chain. See PRD.md.
