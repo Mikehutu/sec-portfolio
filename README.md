@@ -85,3 +85,10 @@ Three of the original 12 hiring-post ideas were intentionally reshaped to stay s
 - Early Tier A slices (`s01`, `s04`, `s07`, `s08`) were initially built under a single-model waiver ([`docs/adr/0001-single-model-waiver.md`](docs/adr/0001-single-model-waiver.md)).
 - All **12/12 packages** have since been independently audited in isolated read-only verification runs by `gemini-4-hydrogen-high`, with every finding remediated, regression-tested, and re-verified to **PASS** (`291 passed`, `0 failed`, `ruff check` and `ruff format --check` clean).
 - Every package README explicitly lists both **What this proves** and **What this does not prove**.
+
+---
+
+## Related Security Projects
+
+- **[`model-integrity-toolkit`](https://github.com/Mikehutu/model-integrity-toolkit)** (`mit`) — Completeness-aware baseline & payload SHA-256 verification gate for local HuggingFace, GGUF, ONNX, and fileset model caches (68 tests, zero dependencies).
+- **[`agent-security-audit`](https://github.com/Mikehutu/agent-security-audit)** (`asa`) — Read-only host & AI-agent security scanner plus a one-click global `.env` secret-file protection hook across Claude, Antigravity, Cursor, Codex, Hermes, Pi, OpenCode, and more.
